@@ -127,6 +127,7 @@
     drive: { svg: '<path d="M148 282 h14 l5 34 h-24 Z"/><path d="M163 282 h14 l5 38 h-24 Z"/><path d="M178 282 h14 l5 34 h-24 Z"/>', side: 'r', ly: 316, lx: 200, lyy: 306 },
     spine: { svg: '', side: 'l', ly: 26, lx: 168, lyy: 42 }
   };
+  const HARD = [[96, 100], [244, 100], [92, 196], [248, 196], [96, 250], [244, 250], [118, 300], [222, 300], [140, 40], [200, 40]];
   function buildSchematic() {
     let pods = '';
     for (let row = 0; row < 3; row++) for (let col = 0; col < 9; col++) {
@@ -139,15 +140,23 @@
       const tx = c.side === 'l' ? 92 : 248;
       labels += `<g class="lab" id="lab-${d.id}" data-deck="${d.id}"><line x1="${c.side === 'l' ? 95 : 245}" y1="${c.ly - 4}" x2="${c.lx}" y2="${c.lyy}"/><text x="${tx}" y="${c.ly}" text-anchor="${c.side === 'l' ? 'end' : 'start'}">${esc(d.name)}</text></g>`;
     }
+    // a slow starfield behind the ship, seeded so it never jumps
+    const sr = rng(4242); let stars = '';
+    for (let i = 0; i < 46; i++) stars += `<circle cx="${(sr() * 340).toFixed(1)}" cy="${(sr() * 330).toFixed(1)}" r="${(0.4 + sr() * 0.9).toFixed(2)}" style="opacity:${(0.25 + sr() * 0.6).toFixed(2)}"/>`;
+    // hull hardpoints, one per module slot, lit when a module is fitted
+    let hard = '';
+    HARD.forEach(([x, y], i) => { hard += `<g class="hp" id="hp-${i}"><rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" transform="rotate(45 ${x} ${y})"/></g>`; });
     let drones = '';
     for (let i = 0; i < 16; i++) drones += `<circle class="dr" r="2.6" cx="${i % 2 ? 173 : 167}" cy="0" style="animation-duration:${7 + (i * 1.7) % 6}s;animation-delay:-${(i * 2.3) % 9}s"/>`;
     $('pic-ship').innerHTML = `
       <defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" class="gridline"/></pattern></defs>
+      <g id="starfield" class="starfield">${stars}</g>
       <rect width="340" height="330" fill="url(#grid)"/>
       <ellipse id="shieldring" cx="170" cy="164" rx="112" ry="166" class="shieldring"/>
       <path class="hull" d="M170 2 L200 28 L238 60 L256 82 L256 150 L248 174 L250 278 L206 280 L200 324 L140 324 L134 280 L90 278 L92 174 L102 150 L102 62 L140 28 Z"/>
       <g id="sec-spine" class="sec-g spine" data-deck="spine"><line x1="170" y1="40" x2="170" y2="282"/><circle cx="170" cy="64" r="2.5"/><circle cx="170" cy="108" r="2.5"/><circle cx="170" cy="150" r="2.5"/><circle cx="170" cy="242" r="2.5"/></g>
-      ${secs}<g id="pods">${pods}</g><g id="drones">${drones}</g>${labels}
+      <g id="glow" class="glow"><ellipse cx="170" cy="326" rx="22" ry="7"/></g>
+      ${secs}<g id="hard">${hard}</g><g id="pods">${pods}</g><g id="drones">${drones}</g>${labels}
       <text id="modline" class="maptxt" x="6" y="322"></text>`;
   }
   function updateSchematic() {
@@ -161,8 +170,12 @@
     const dr = $('drones').children;
     const home = Math.max(0, s.drones - s.away);
     for (let i = 0; i < dr.length; i++) dr[i].style.display = i < Math.min(16, home) ? '' : 'none';
-    const mods = LQ.PROJ.filter((p) => p.act === 2 && !p.id.startsWith('survey'));
-    $('modline').textContent = s.proj.drive ? `Modules ${mods.filter((p) => s.proj[p.id]).length} of ${mods.length}` : '';
+    const sl = LQ.slots(s), nm = (s.mods || []).length;
+    for (let i = 0; i < HARD.length; i++) { const g = $('hp-' + i); if (!g) continue; const c = 'hp' + (i < nm ? ' on' : i < sl ? ' open' : ''); if (g.getAttribute('class') !== c) g.setAttribute('class', c); }
+    $('modline').textContent = '';
+    const frac = LQ.DECKS.filter((d) => s.proj[d.id]).length / LQ.DECKS.length;
+    const hull = $('pic-ship').querySelector('.hull'); if (hull) { const v = (0.25 + frac * 0.75).toFixed(2); if (hull.dataset.v !== v) { hull.dataset.v = v; hull.style.strokeOpacity = v; hull.classList.toggle('whole', frac === 1); } }
+    $('glow').setAttribute('class', 'glow' + (s.proj.drive ? ' on' : ''));
   }
   function flash(id) { const g = $('sec-' + id); if (!g) return; g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 1600); }
 
