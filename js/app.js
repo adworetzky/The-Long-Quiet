@@ -362,7 +362,7 @@
     if (!s.legacy.runs || s.challenge || s.chalDone || s.traitOffer) return '';
     return item({ cls: 'feat', title: 'Take on a challenge?', tag: 'Optional',
       wide: '<p class="wide">A harder run pays more legacy when you launch the seed ark. You can only choose now, at the start.</p><div class="opts">'
-        + LQ.CHALLENGES.map((c) => `<div class="opt"><b>${esc(c.name)}</b><span>${esc(c.text)}</span>${btn('chal', c.id, 'Accept')}</div>`).join('')
+        + LQ.CHALLENGES.map((c) => `<div class="opt"><b>${esc(c.name)}</b><span>${esc(c.text)} Beat it once: ${esc(c.reward.toLowerCase())}${s.legacy.chals && s.legacy.chals[c.id] ? ' (earned)' : ''}</span>${btn('chal', c.id, 'Accept')}</div>`).join('')
         + `<div class="opt"><b>No challenge</b><span>Play this run as normal.</span>${btn('chal', '', 'Skip')}</div></div>` });
   }
   function eventCard() {
@@ -647,7 +647,7 @@
         + LQ.DEEDS.map((d) => { const got = lg.deeds && lg.deeds[d.id]; const v = Math.min(d.goal, d.at(s));
           return `<div class="${got ? 'got' : ''}" title="${esc(d.text)}"><b>${esc(d.name)}</b><span>${got ? 'Done' : esc(d.text)}</span>${got ? '' : `<i style="width:${(v / d.goal) * 100}%"></i>`}</div>`; }).join('') + '</div>';
     } else if (logSec === 'legacy') {
-      h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 5}%)` : ''}. Launch a seed ark once the colony builds the ark foundry. This run would earn ${LQ.legacyEarned(s)}${s.challenge ? ', including the challenge bonus' : ''}.</p>`;
+      h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 10}%)` : ''}. Every legacy point you have ever earned adds 0.25% to all production, spent or not, and each world makes probes and away teams 10% quicker. This run would earn ${LQ.legacyEarned(s)}${s.challenge ? ', including the challenge bonus' : ''}.</p>`;
       h += '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1, pc = LQ.perkCost(s, p);
         return item({ title: esc(p.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(p.text), btn: lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= pc ? '' : 'disabled data-blocked="1"'}>${pc} legacy</button>` : '' }); }).join('') + '</div>';
     } else if (logSec === 'stats') {
@@ -901,7 +901,7 @@
       }
     } else if (d === 'name') await askName();
     else if (d === 'launch') {
-      const r = await dialog({ title: 'Launch the seed ark?', body: `<p>This starts a new run. The ship, resources, machines, drones and research reset. You keep ${LQ.legacyEarned(s)} legacy from this run, your story logs, and ${esc(s.worldName || 'this world')} adds +5% to all production forever.</p>`, buttons: [{ label: 'Not yet', value: false }, { label: 'Launch', value: true, primary: true }] });
+      const r = await dialog({ title: 'Launch the seed ark?', body: `<p>This starts a new run. The ship, resources, machines, drones and research reset. You keep ${LQ.legacyEarned(s)} legacy from this run, your story logs, and ${esc(s.worldName || 'this world')} adds +10% to all production forever.</p>`, buttons: [{ label: 'Not yet', value: false }, { label: 'Launch', value: true, primary: true }] });
       if (r.value) {
         const out = LQ.launch(s, Date.now());
         if (out) { s = out.state; seenDrones = 0; view = 'ship'; tab = 'goals'; autoView = true; sig = ''; picSig = ''; save(); dialog({ title: 'A new derelict', body: `<p>${esc(s.log[s.log.length - 1].text)}</p><p>You have ${s.legacy.points} legacy to spend in the Log tab.</p>` }); }

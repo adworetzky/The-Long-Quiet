@@ -386,13 +386,14 @@
 
   // optional challenges: harder runs that pay more legacy
   const CHALLENGES = [
-    { id: 'skeleton', name: 'Skeleton crew', bonus: 0.6, text: 'Never more than 20 drones. Legacy +60%.' },
-    { id: 'dim', name: 'Dim reactor', bonus: 0.4, text: 'All power output -35%. Legacy +40%.' },
-    { id: 'bare', name: 'Bare hull', bonus: 0.4, text: 'No hull modules this run. Legacy +40%.' },
-    { id: 'lost', name: 'Lost archive', bonus: 0.5, text: 'Research costs double. Legacy +50%.' }
+    { id: 'skeleton', name: 'Skeleton crew', bonus: 0.6, text: 'Never more than 20 drones. Legacy +60%.', reward: 'Drones work 25% better in every run.' },
+    { id: 'dim', name: 'Dim reactor', bonus: 0.4, text: 'All power output -35%. Legacy +40%.', reward: 'Power output +20% in every run.' },
+    { id: 'bare', name: 'Bare hull', bonus: 0.4, text: 'No hull modules this run. Legacy +40%.', reward: 'One extra module slot in every run.' },
+    { id: 'lost', name: 'Lost archive', bonus: 0.5, text: 'Research costs double. Legacy +50%.', reward: 'Research costs 15% less in every run.' }
   ];
   const CHAL = Object.fromEntries(CHALLENGES.map((x) => [x.id, x]));
   const inChal = (s, id) => s.challenge === id;
+  const beat = (s, id) => !!(s.legacy.chals && s.legacy.chals[id]);
   function chooseChallenge(s, id) {
     if (s.challenge || s.chalDone || !s.legacy.runs) return false;
     if (id && !CHAL[id]) return false;
@@ -429,6 +430,7 @@
     for (const id of ['rails', 'hull2', 'docks', 'quillRig']) if (has(s, id)) n++;
     if (hasTrait(s, 'scrapyard')) n++;
     n += s.legacy.perks.hardpoint || 0;
+    if (beat(s, 'bare')) n++;
     return inChal(s, 'bare') ? 0 : n;
   }
   const hasMod = (s, id) => (s.mods || []).includes(id);
@@ -735,7 +737,7 @@
     if (done(s, 'landing') && BIO[s.biome]) addAll(BIO[s.biome].mult);
     if (flag(s, 'whaleSong')) add('sensor', 0.25);
     if (flag(s, 'orchardSeeds')) add('food', 0.15);
-    let all = 1 + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.05 * (s.legacy.worlds || []).length + (b.all || 0);
+    let all = 1 + 0.0025 * (s.legacy.earned || 0) + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.1 * (s.legacy.worlds || []).length + (b.all || 0);
     if (has(s, 'applied')) all += 0.01 * techCount(s);
     if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
     return { b, all: Math.max(0.1, all) };
@@ -749,6 +751,8 @@
     for (const t of tags) if (t && m.b[t]) f *= Math.max(0, 1 + m.b[t]);
     if (def.kind === 'drone' && onPath(s, 'kin')) f *= 1.25;
     if (inChal(s, 'dim') && def.prod && def.prod.power) f *= 0.65;
+    if (beat(s, 'dim') && def.prod && def.prod.power) f *= 1.2;
+    if (beat(s, 'skeleton') && def.kind === 'drone') f *= 1.25;
     if (def.group && s.b[def.id]) f *= Math.pow(BOOST, Math.min(4, Math.floor(s.b[def.id] / 25)));
     return f;
   }
@@ -833,6 +837,7 @@
       if (has(s, 'theory') && sci) v *= 0.8;
       if (hasTrait(s, 'ghostcrew') && sci) v *= 1.15;
       if (inChal(s, 'lost')) v *= 2;
+      if (beat(s, 'lost')) v *= 0.85;
       out[r] = Math.ceil(v);
     }
     return out;
@@ -1055,7 +1060,7 @@
     pay(s, PROBE_COST); s.star.probes++; return true;
   }
   function probeTime(s, id) {
-    let t = 150 * SYS[id].ring;
+    let t = 150 * SYS[id].ring * veteran(s);
     if (has(s, 'probeauto')) t /= 2;
     if (has(s, 'fastprobe')) t /= 2;
     if (has(s, 'bold')) t *= 0.7;
@@ -1077,8 +1082,10 @@
     s.star.probes--; s.star.flights.push({ sys: id, end: s.played + probeTime(s, id) });
     return true;
   }
+  // every world founded makes the crew quicker at the Drift's slow work
+  function veteran(s) { return Math.max(0.5, 1 - 0.1 * (s.legacy.worlds || []).length); }
   function siteDur(s, site) {
-    let d = site.dur; if (has(s, 'steady')) d /= 2; if (has(s, 'fastprobe')) d *= 0.75;
+    let d = site.dur * veteran(s); if (has(s, 'steady')) d /= 2; if (has(s, 'fastprobe')) d *= 0.75;
     if (has(s, 'careful')) d *= 0.75; if (hasMod(s, 'teamkit')) d *= 0.7; if (hasTrait(s, 'swift')) d *= 0.7;
     return d;
   }
@@ -1113,6 +1120,8 @@
     n += Math.floor(s.pop / 100) * 2;
     n += PROJ.filter((p) => p.act === 3 && s.proj[p.id]).length * 5;
     if (s.proj.beacon) n += 50;
+    n += Math.floor(Object.values(s.b).reduce((a, x) => a + x, 0) / 40) + 2 * refineLevels(s);
+    if (s.played < 5 * 3600) n += Math.floor((5 * 3600 - s.played) / 360);
     if (s.challenge && CHAL[s.challenge]) n = Math.floor(n * (1 + CHAL[s.challenge].bonus));
     return n;
   }
