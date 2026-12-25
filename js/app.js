@@ -107,7 +107,8 @@
   function toast(t) {
     const el = document.createElement('div');
     el.className = 'toast'; el.textContent = t;
-    $('toasts').appendChild(el);
+    const box = $('toasts'); while (box.children.length >= 3) box.firstChild.remove();
+    box.appendChild(el);
     setTimeout(() => el.remove(), 3400);
   }
   const logHTML = (l) => `<blockquote class="logq"><p class="who">${esc(l.who)}</p><p>${esc(l.text)}</p></blockquote>`;
@@ -292,12 +293,16 @@
   function eta(c) {
     let worst = 0;
     const cp = info.caps.res;
-    for (const r in c) {
+    for (const r of Object.keys(c).sort((a, b) => (a === "scrap") - (b === "scrap"))) {
       const need = c[r] - s.r[r];
       if (need <= 0) continue;
-      if (c[r] > cp[r]) return { text: 'Needs more ' + rn(r) + ' storage', bad: true };
+      if (c[r] > cp[r]) { const b = LQ.BUILD.find((x) => x.cap && x.cap[r] && LQ.unlockedBuild(s, x)); return { text: 'Needs more ' + rn(r) + ' storage' + (b ? ': build a ' + b.name.toLowerCase() : ''), bad: true }; }
       const rate = info.rates[r];
-      if (rate <= 0.0001) return { text: 'No ' + rn(r) + ' coming in yet', bad: true };
+      if (rate <= 0.0001) {
+        if (r === 'scrap' && view === 'ship') return { text: s.proj.bay ? 'Tap Salvage, or build a salvage rig' : 'Tap Salvage to gather scrap', bad: true };
+        const b = LQ.BUILD.find((x) => x.prod && x.prod[r] && LQ.unlockedBuild(s, x)), j = LQ.JOBS.find((x) => x.prod && x.prod[r] && LQ.unlockedJob(s, x));
+        return { text: 'No ' + rn(r) + ' coming in yet' + (b ? ': build a ' + b.name.toLowerCase() : j ? ': give a ' + j.name.toLowerCase() + ' some work' : ''), bad: true };
+      }
       worst = Math.max(worst, need / rate);
     }
     return worst ? { text: 'Ready in ' + fmtTime(worst) } : { text: 'Ready', ok: true };
@@ -804,6 +809,7 @@
     }
     $('tap').hidden = view !== 'ship';
     $('tapval').textContent = '+' + fmt(LQ.tapValue(s));
+    $('tap').classList.toggle('nudge', s.taps < 8 && !s.proj.bay);
     const bo = $('brownout');
     const warn = info.pf < 0.999 ? `Brownout: power-hungry machines are running at ${Math.round(info.pf * 100)}%. Build more power, or move drones to linemen.`
       : s.starving ? 'Food is short. Colonists work at half strength until there is enough to eat. Move people to farming, or build domes and fields.' : '';
@@ -1018,6 +1024,8 @@
         else if (b.dataset.do) act(b);
         return;
       }
+      const nm = e.target.closest('#panel .item[title] .nm');
+      if (nm) { toast(nm.closest('.item').getAttribute('title')); return; }
       const tn = e.target.closest('#panel [data-tech]');
       if (tn) { selTech = tn.dataset.tech; sig = ''; render(); return; }
       const g = e.target.closest('#pic-ship [data-deck]');

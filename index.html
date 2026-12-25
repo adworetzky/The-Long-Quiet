@@ -193,7 +193,7 @@ b.bigv{font:600 18px var(--hd);color:var(--cyan)}
 #dlg-btns button{min-height:46px;padding:0 18px;border-radius:9px;border:1px solid var(--line);background:none;color:var(--ink);font:600 16px var(--hd)}
 #dlg-btns button.pri{border-color:var(--cyan);background:var(--cyan);color:#071016}
 .gains{list-style:none;margin:0;padding:0;display:grid;gap:4px}.gains li{display:flex;justify-content:space-between}.gains b{color:var(--cyan)}
-#toasts{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:6px;pointer-events:none;z-index:6}
+#toasts{position:fixed;left:0;right:0;bottom:calc(136px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:6px;pointer-events:none;z-index:6}
 .toast{background:var(--panel2);border:1px solid var(--line);padding:7px 14px;border-radius:20px;font-size:14px;animation:tin .25s ease-out}
 @keyframes tin{from{transform:translateY(8px);opacity:0}}
 
@@ -250,13 +250,15 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none !important;tra
 .stats div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:4px 0;font-size:13.5px}.stats span{color:var(--muted)}.stats b{font-weight:600;text-align:right}
 .starfield circle{fill:#cfe8f0}.starfield{animation:drift 140s linear infinite alternate}
 @keyframes drift{to{transform:translate(-14px,10px)}}
-.hp rect{fill:none;stroke:#2a3945;stroke-width:1}.hp.open rect{stroke:var(--soft);stroke-dasharray:2 2}.hp.on rect{fill:var(--cyan);stroke:var(--cyan)}
+.hp rect{fill:none;stroke:transparent;stroke-width:1}.hp.open rect{stroke:var(--soft);stroke-dasharray:2 2}.hp.on rect{fill:var(--cyan);stroke:var(--cyan)}
 .glow ellipse{fill:transparent}.glow.on ellipse{fill:rgba(255,120,80,.25);animation:engine 2.4s ease-in-out infinite;transform-origin:170px 326px}
 @keyframes engine{50%{transform:scale(1.25,1.4);fill:rgba(255,140,90,.38)}}
 @media (prefers-reduced-motion:reduce){.starfield,.glow.on ellipse{animation:none}}
 .mapwrap{position:relative}.mapbox{touch-action:pan-x pan-y}
 .zoom{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:4px}
 .zoom button{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);background:rgba(17,26,34,.92);color:var(--cyan);font:600 20px var(--hd);line-height:1}
+#tap.nudge{animation:nudge 1.6s ease-in-out infinite}@keyframes nudge{50%{box-shadow:0 0 0 7px rgba(134,227,242,.25),0 2px 10px rgba(0,0,0,.4)}}
+@media (prefers-reduced-motion:reduce){#tap.nudge{animation:none}}
 </style>
 </head>
 <body>
