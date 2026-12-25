@@ -4,7 +4,7 @@ A space idle game for the phone. You wake as a lone repair drone on a derelict c
 
 ## Play
 
-Open `index.html` in a browser, or play the GitHub Pages site once it's turned on (see below). It is built for phones first and works on desktop too.
+Play it at https://adworetzky.github.io/The-Long-Quiet/ or open `index.html` in a browser. It is built for phones first and works on desktop too.
 
 - **Act 1, the ship:** 12 decks, power management, drones and jobs, research.
 - **Act 2, the stars:** star map, probes, folds, claimed systems and outposts, away teams, the Lantern's story.
@@ -13,10 +13,6 @@ Open `index.html` in a browser, or play the GitHub Pages site once it's turned o
 - **Prestige:** build the ark foundry, launch a seed ark, earn legacy and spend it on lasting upgrades.
 
 The game saves in your browser every few seconds and catches up on up to 24 hours of time away. The Log tab has a save code to copy as a backup.
-
-## Turn on GitHub Pages
-
-Settings > Pages > Build and deployment > Source: **Deploy from a branch**, Branch: **main**, folder **/ (root)**. GitHub shows the site link at the top of that page a minute later.
 
 ## Code
 
