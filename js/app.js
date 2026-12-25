@@ -768,12 +768,29 @@
       const ev = LQ.maybeEvent(s);
       if (ev) { sig = ''; toast('Signal: ' + ev.title); if (navigator.vibrate) navigator.vibrate(30); }
     }
+    if (dt <= 5) intros();
     for (const d of LQ.checkDeeds(s)) { sig = ''; toast('Milestone: ' + d.name + ' · all production +1%'); }
     if (s.drones > seenDrones) { if (seenDrones && s.drones <= 6) toast('A drone wakes up in its cradle'); seenDrones = s.drones; }
     render();
     if (now - lastSave > 8000) save();
   }
 
+  // one-time explanations the first time a new system opens up
+  const INTROS = [
+    { id: 'dir', when: () => LQ.TECH.some((t) => t.excl && LQ.unlockedTech(s, t)), title: 'A choice of direction', body: 'Some research comes in pairs, and you can only follow one of each pair. Look for "Choose a direction" in Research. You can switch later, but it costs double.' },
+    { id: 'mods', when: () => LQ.slots(s) > 0, title: 'A module slot opens', body: 'The restored foundry can mount a hull module. Modules are big, specific boosts, and there are far more modules than slots, so your loadout shapes how this run plays. Find them at the top of Build.' },
+    { id: 'signal', when: () => !!s.event, title: 'A signal', body: 'Now and then something happens out here. Signals wait in Goals for about ten minutes, and each one asks you to choose.' },
+    { id: 'refine', when: () => LQ.TECH.some((t) => t.repeat && LQ.unlockedTech(s, t)), title: 'Refinement', body: 'Refinement research never runs out. Each level makes everything 4% faster and costs more than the last.' },
+    { id: 'laws', when: () => LQ.has(s, 'laws'), title: 'Laws for the colony', body: 'You can now pass one law in each area: work, food, growth and learning. Each law has a cost as well as a benefit, and laws can only change every five minutes. Find them in Crew.' }
+  ];
+  function intros() {
+    s.intro = s.intro || {};
+    const due = INTROS.filter((x) => !s.intro[x.id] && x.when());
+    if (!due.length) return;
+    for (const x of due) s.intro[x.id] = 1;
+    if (due.length === 1) dialog({ title: due[0].title, body: `<p>${esc(due[0].body)}</p>` });
+    else dialog({ title: 'New things to try', body: due.map((x) => `<p><b>${esc(x.title)}.</b> ${esc(x.body)}</p>`).join('') });
+  }
   function start(hotData) {
     const local = readLocal();
     const hot = fresh(hotData && hotData.r ? hotData : null);
