@@ -332,6 +332,9 @@
 
   // ---------------------------------------------------------------- story logs (kept across runs)
   const LOGS = {
+    biscuit: { who: 'Pet carrier label', title: 'Biscuit', text: 'BISCUIT. Ship\'s cat, unofficial. Please do not wake unless there is somewhere to sit in the sun. Feed twice a day. She will tell you if you forget. Love, Bay 3.' },
+    probe0: { who: 'Survey probe LQ-1', title: 'Sixty years out', text: 'Launched before jump nine to look ahead. Kept looking. Ring one: rock. Ring two: ice and a storm giant. Ring three: something green. Transmitting. Transmitting. Transmitting. No acknowledgement. Transmitting.' },
+    council: { who: 'Minutes of the first council', title: 'Item one', text: 'Item one: what to call ourselves. Proposed: the Sleepers. Rejected, we are awake. Proposed: the Quiet. Accepted, with laughter. Item two: who fixes the east pump. Item three: the tree.' },
     m7: { who: 'Maintenance drone M-7', title: 'Forty years of hull', text: 'Unit M-7. Hull walk, cycle 14,600. Crack at frame 211 sealed. Crack at frame 212 sealed. No reply from the bay. No reply from the bridge. Continuing. Someone will want the hull whole when they wake.' },
     whale: { who: 'Ward', title: 'The singer', text: 'It passed within forty thousand kilometres. Its skin bends starlight like water bends a stick. Every instrument we have heard the same slow pattern, rising and falling. I have stopped calling it noise.' },
     orchard: { who: 'A colony child', title: 'Our tree', text: 'We found the seeds in a pocket of a coat in the cargo. The label said plant me where the sun goes down. So we did. Now it is taller than Pell and it has apples, or something like apples. They taste like the ship smelled, before.' },
@@ -577,6 +580,22 @@
     { id: 'orchard3', chain: 'orchard', when: (s) => flag(s, 'orchardB') && !flag(s, 'orchardEnd') && s.pop >= 2400, title: 'First fruit', text: 'The tree has fruited for the first time. Everyone wants to see it.',
       opts: [{ label: 'Share the fruit', flag: 'orchardEnd', flag2: 'orchardFruit', log: 'orchard', text: 'For the rest of this run, morale is 8% higher.' }, { label: 'Save every seed', flag: 'orchardEnd', flag2: 'orchardSeeds', log: 'orchard', text: 'For the rest of this run, food comes 15% faster.' }] }
   );
+  EVENTS.push(
+    { id: 'cat1', chain: 'cat', when: (s) => done(s, 'life') && !flag(s, 'catA'), title: 'Someone is breathing', text: 'Life support shows a tiny, steady draw of oxygen from a pod that is not on the manifest.',
+      opts: [{ label: 'Send a drone to look', flag: 'catA', text: 'The drone heads for cargo bay 3.' }, { label: 'Log it as a sensor fault', flag: 'catA', flag2: 'catEnd', gain: { data: 'cap10' }, text: 'Ward files a note and moves on.' }] },
+    { id: 'cat2', chain: 'cat', when: (s) => flag(s, 'catA') && !flag(s, 'catEnd') && !flag(s, 'catB') && done(s, 'cryo'), title: 'A pet carrier pod', text: 'Inside the unlisted pod: a cat in stasis. The collar says Biscuit.',
+      opts: [{ label: 'Wake her', cost: { power: 'cap10' }, flag: 'catB', text: 'She is furious, then hungry, then asleep on a warm vent.' }, { label: 'Let her sleep', flag: 'catB', flag2: 'catEnd', log: 'biscuit', text: 'She will wake on the new world, in the sun.' }] },
+    { id: 'cat3', chain: 'cat', when: (s) => flag(s, 'catB') && !flag(s, 'catEnd') && done(s, 'bridge'), title: 'Biscuit claims the bridge', text: 'Biscuit has taken the captain\'s chair and will not be moved. The drones have started working around her.',
+      opts: [{ label: 'Let her hunt the wiring', flag: 'catEnd', flag2: 'catHunt', log: 'biscuit', text: 'She finds every chewed cable. For the rest of this run, circuits +15%.' }, { label: 'Give her to Ward', flag: 'catEnd', flag2: 'catWard', log: 'biscuit', text: 'Ward is delighted. For the rest of this run, data +20%.' }] },
+    { id: 'lq1a', chain: 'lq1', when: (s) => done(s, 'probebay') && !flag(s, 'lq1A'), title: 'A familiar ping', text: 'Something out in the Drift is sending the Long Quiet\'s own identifier. It is one of your probes, launched before the accident.',
+      opts: [{ label: 'Track it', flag: 'lq1A', text: 'Ward starts plotting where it is heading.' }, { label: 'Copy what it sends', flag: 'lq1A', flag2: 'lq1End', gain: { survey: 'cap20' }, log: 'probe0', text: 'Sixty years of looking ahead.' }] },
+    { id: 'lq1b', chain: 'lq1', when: (s) => flag(s, 'lq1A') && !flag(s, 'lq1End') && Object.keys(s.star.known).length >= 5, title: 'Catching LQ-1', text: 'The old probe is passing close. A drone could grab it, or you could let it keep going.',
+      opts: [{ label: 'Bring it aboard', flag: 'lq1End', flag2: 'lq1Home', log: 'probe0', text: 'Its old charts make every probe 30% faster for the rest of this run.' }, { label: 'Let it keep looking', flag: 'lq1End', gain: { survey: 'cap30', exotics: 'cap15' }, log: 'probe0', text: 'It sends you one last bundle and flies on.' }] },
+    { id: 'vote1', chain: 'vote', when: (s) => done(s, 'charter') && !flag(s, 'voteA'), title: 'Who speaks for us?', text: 'The town wants a council. Two names keep coming up: Odile, who runs the fields, and Pell, who runs the school.',
+      opts: [{ label: 'Hold an election', flag: 'voteA', text: 'Ballots are scratched on stone.' }, { label: 'Let Ward decide', flag: 'voteA', flag2: 'voteEnd', text: 'Ward politely refuses and tells them to vote. They do not, yet.' }] },
+    { id: 'vote2', chain: 'vote', when: (s) => flag(s, 'voteA') && !flag(s, 'voteEnd') && s.pop >= 2000, title: 'The count', text: 'It is close. Ward is asked to read the result.',
+      opts: [{ label: 'Odile wins', flag: 'voteEnd', flag2: 'voteFarm', log: 'council', text: 'For the rest of this run, food +12% and morale +3%.' }, { label: 'Pell wins', flag: 'voteEnd', flag2: 'voteSchool', log: 'council', text: 'For the rest of this run, knowledge +20%.' }] }
+  );
   EVENTS.find((e) => e.id === 'whale').opts[0].flag = 'whaleA';
   const EVT = Object.fromEntries(EVENTS.map((x) => [x.id, x]));
   function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (s.legacy.perks.ears ? 0.7 : 1) * (240 + Math.random() * 300); }
@@ -610,6 +629,7 @@
     s.flags = s.flags || {};
     if (o.flag) s.flags[o.flag] = 1;
     if (o.flag2) s.flags[o.flag2] = 1;
+    if (e.chain && [o.flag, o.flag2].some((f) => f && /End$/.test(f))) { s.legacy.stories = s.legacy.stories || {}; s.legacy.stories[e.chain] = 1; }
     const log = o.log ? findLog(s, o.log) : null;
     if (o.buff) s.buffs = (s.buffs || []).filter((b) => b.until > s.played).concat([{ mult: o.buff.mult, until: s.played + o.buff.dur, name: o.buff.name }]);
     s.event = null;
@@ -666,7 +686,8 @@
     { id: 'ark3', name: 'Fleet', text: 'Launch 3 seed arks.', at: (s) => s.legacy.runs || 0, goal: 3 },
     { id: 'chal1', name: 'Hard road', text: 'Launch a seed ark under a challenge.', at: (s) => Object.keys(s.legacy.chals || {}).length, goal: 1 },
     { id: 'chal4', name: 'Every hardship', text: 'Launch a seed ark under each of the four challenges.', at: (s) => Object.keys(s.legacy.chals || {}).length, goal: 4 },
-    { id: 'story3', name: 'Storyteller', text: 'See a story signal through to its end.', at: (s) => ['walkerEnd', 'whaleEnd', 'orchardEnd'].filter((f) => flag(s, f)).length, goal: 1 },
+    { id: 'story3', name: 'Storyteller', text: 'See a story signal through to its end.', at: (s) => Object.keys(s.legacy.stories || {}).length, goal: 1 },
+    { id: 'story6', name: 'Every tale', text: 'See all six story signals through to their end, across any runs.', at: (s) => Object.keys(s.legacy.stories || {}).length, goal: 6 },
     { id: 'biome5', name: 'Many worlds', text: 'Found worlds of 3 different kinds.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.biome).filter(Boolean)).size, goal: 3 },
     { id: 'paths3', name: 'Every road', text: 'Found a world on each of the three paths.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.path)).size, goal: 3 }
   ];
@@ -737,6 +758,10 @@
     if (done(s, 'landing') && BIO[s.biome]) addAll(BIO[s.biome].mult);
     if (flag(s, 'whaleSong')) add('sensor', 0.25);
     if (flag(s, 'orchardSeeds')) add('food', 0.15);
+    if (flag(s, 'catHunt')) add('fab', 0.15);
+    if (flag(s, 'catWard')) add('archive', 0.2);
+    if (flag(s, 'voteFarm')) add('food', 0.12);
+    if (flag(s, 'voteSchool')) add('know', 0.2);
     let all = 1 + 0.0025 * (s.legacy.earned || 0) + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.1 * (s.legacy.worlds || []).length + (b.all || 0);
     if (has(s, 'applied')) all += 0.01 * techCount(s);
     if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
@@ -806,6 +831,7 @@
     if (has(s, 'vaccines')) m += 0.05;
     if (hasTrait(s, 'hardy')) m += 0.15;
     if (flag(s, 'orchardFruit')) m += 0.08;
+    if (flag(s, 'voteFarm')) m += 0.03;
     if (hasLaw(s, 'longshifts')) m -= 0.15;
     if (hasLaw(s, 'restdays')) m += 0.15;
     if (hasLaw(s, 'rationing')) m -= 0.1;
@@ -1062,6 +1088,7 @@
   function probeTime(s, id) {
     let t = 150 * SYS[id].ring * veteran(s);
     if (has(s, 'probeauto')) t /= 2;
+    if (flag(s, 'lq1Home')) t *= 0.7;
     if (has(s, 'fastprobe')) t /= 2;
     if (has(s, 'bold')) t *= 0.7;
     if (hasMod(s, 'array')) t *= 0.75;

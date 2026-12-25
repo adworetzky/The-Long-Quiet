@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let logSec = 'story', resBr = 'all', seenTech = null, buyN = 1, resMode = 'list', selTech = null;
+  let mapZoom = 1, logSec = 'story', resBr = 'all', seenTech = null, buyN = 1, resMode = 'list', selTech = null;
   let s = null, view = 'ship', tab = 'goals', last = Date.now(), info = null, sig = '', picSig = '', lastSave = 0, seenDrones = 0, autoView = true;
 
   // ---------------------------------------------------------------- numbers
@@ -524,8 +524,9 @@
       const label = st === 'hidden' ? '?' : short(t.name) + (t.repeat && s.tech[t.id] ? ' ' + s.tech[t.id] : '');
       g += `<g class="tn ${st}${selTech === t.id ? ' sel' : ''}${t.excl ? ' ex' : ''}" data-tech="${t.id}" transform="translate(${p.x},${p.y})"><rect width="102" height="22" rx="${t.excl ? 11 : 4}"/><text x="51" y="15">${esc(label)}</text></g>`;
     }
-    let h = `<div class="mapbox"><svg width="${L.w}" height="${L.h}" viewBox="0 0 ${L.w} ${L.h}" role="img" aria-label="Research map">${g}</svg></div>`;
-    h += '<p class="mini">Bright: known. Outlined: ready to research. Dim: coming up. Round ends: either-or choices. Tap any idea for details.</p>';
+    let h = `<div class="mapwrap"><div class="mapbox"><svg width="${Math.round(L.w * mapZoom)}" height="${Math.round(L.h * mapZoom)}" viewBox="0 0 ${L.w} ${L.h}" role="img" aria-label="Research map">${g}</svg></div>
+      <div class="zoom"><button data-do="zoom" data-n="1.25" aria-label="Zoom in">+</button><button data-do="zoom" data-n="0.8" aria-label="Zoom out">−</button></div></div>`;
+    h += '<p class="mini">Bright: known. Outlined: ready to research. Dim: coming up. Round ends: either-or choices. Tap any idea for details. Pinch or use + and − to zoom.</p>';
     const t = selTech && LQ.T[selTech];
     if (t) {
       const st = techState(t);
@@ -541,6 +542,27 @@
     }
     return h;
   }
+  // zoom the research map without rebuilding it, keeping the middle of the view still
+  function setZoom(z, cx, cy) {
+    const mb = $('panel').querySelector('.mapbox'); const svg = mb && mb.querySelector('svg'); if (!svg) return;
+    z = Math.max(0.45, Math.min(1.8, z));
+    const L = techLayout(), k = z / mapZoom;
+    const px = cx != null ? cx : mb.clientWidth / 2, py = cy != null ? cy : mb.clientHeight / 2;
+    const sx = (mb.scrollLeft + px) * k - px, sy = (mb.scrollTop + py) * k - py;
+    mapZoom = z; svg.setAttribute('width', Math.round(L.w * z)); svg.setAttribute('height', Math.round(L.h * z));
+    mb.scrollLeft = sx; mb.scrollTop = sy;
+  }
+  let pinch = null;
+  document.addEventListener('touchstart', (e) => {
+    const mb = e.target.closest && e.target.closest('.mapbox');
+    if (mb && e.touches.length === 2) { const [a, b] = e.touches; const r = mb.getBoundingClientRect(); pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: mapZoom, cx: (a.clientX + b.clientX) / 2 - r.left, cy: (a.clientY + b.clientY) / 2 - r.top }; }
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const [a, b] = e.touches; setZoom(pinch.z * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d, pinch.cx, pinch.cy);
+  }, { passive: false });
+  document.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinch = null; });
   function panelResearch() {
     const T = LQ.TECH;
     if (!seenTech) seenTech = new Set(T.filter((t) => LQ.unlockedTech(s, t)).map((t) => t.id));
@@ -876,6 +898,7 @@
     else if (d === 'opt') { opt[id] = id === 'notation' ? btn.dataset.n : btn.dataset.n === '1'; saveOpt(); sig = ''; if (id === 'sound' && opt.sound) sfx('research'); }
     else if (d === 'logsec') { logSec = id; sig = ''; $('panel').scrollTop = 0; }
     else if (d === 'chal') { if (LQ.chooseChallenge(s, id || null)) { sig = ''; save(); toast(id ? LQ.CHAL[id].name + ' accepted' : 'No challenge this run'); } }
+    else if (d === 'zoom') { setZoom(mapZoom * +btn.dataset.n); return; }
     else if (d === 'resmode') { resMode = id; sig = ''; }
     else if (d === 'buyn') { buyN = +btn.dataset.n; sig = ''; }
     else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; sfx('research'); toast(LQ.T[id].name + ' learned'); } }

@@ -254,6 +254,9 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none !important;tra
 .glow ellipse{fill:transparent}.glow.on ellipse{fill:rgba(255,120,80,.25);animation:engine 2.4s ease-in-out infinite;transform-origin:170px 326px}
 @keyframes engine{50%{transform:scale(1.25,1.4);fill:rgba(255,140,90,.38)}}
 @media (prefers-reduced-motion:reduce){.starfield,.glow.on ellipse{animation:none}}
+.mapwrap{position:relative}.mapbox{touch-action:pan-x pan-y}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:4px}
+.zoom button{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);background:rgba(17,26,34,.92);color:var(--cyan);font:600 20px var(--hd);line-height:1}
 </style>
 </head>
 <body>
