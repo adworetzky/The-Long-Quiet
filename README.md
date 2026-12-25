@@ -16,7 +16,7 @@ The game saves in your browser every few seconds and catches up on up to 24 hour
 
 ## Turn on GitHub Pages
 
-Settings > Pages > Build and deployment > Source: **Deploy from a branch**, Branch: **main**, folder **/ (root)**. The site appears at `https://adworetzky.github.io/the-long-quiet/` a minute later.
+Settings > Pages > Build and deployment > Source: **Deploy from a branch**, Branch: **main**, folder **/ (root)**. GitHub shows the site link at the top of that page a minute later.
 
 ## Code
 
