@@ -408,6 +408,7 @@
     if (doneP.length) h += `<p class="mini">Done: ${doneP.map((p) => esc(p.name)).join(', ')}.</p>`;
     if (a === 1) h += '<p class="mini">Somewhere aft, 4,096 people are asleep and waiting. The ship has to fly again before they can go anywhere.</p>';
     if (a === 2) h += '<p class="mini">Somewhere out here is a world that can hold them.</p>';
+    if (LQ.canSing(s)) h += `<p class="mini">Your ${s.legacy.worlds.length} worlds can now sing to the Chorus, a second, bigger kind of fresh start. It waits under Legacy in the More tab.</p>`;
     if (s.challenge) h += `<p class="mini">Challenge: ${esc(LQ.CHAL[s.challenge].name)}. ${esc(LQ.CHAL[s.challenge].text)}</p>`;
     if (s.proj.landing && LQ.BIO[s.biome]) h += `<p class="mini">${esc(s.worldName || 'This world')} is ${esc(LQ.BIO[s.biome].name)}. ${esc(LQ.BIO[s.biome].text)}</p>`;
     return h;
@@ -439,7 +440,7 @@
     const groups = [['ship', 'Ship'], ['out', 'Outposts and modules'], ['colony', 'Colony']];
     const first = { ship: 'ship', stars: 'out', colony: 'colony' }[view];
     groups.sort((x, y) => (x[0] === first ? -1 : y[0] === first ? 1 : 0));
-    let h = moduleSection();
+    let h = autoLine('build') + moduleSection();
     if (LQ.BUILD.some((b) => LQ.unlockedBuild(s, b) && (s.b[b.id] || 0) >= 5)) h += '<div class="chips buy"><span>Build</span>' + [[1, '×1'], [10, '×10'], [0, 'Max']].map(([n, l]) => `<button data-do="buyn" data-n="${n}" aria-pressed="${buyN === n}">${l}</button>`).join('') + '</div>';
     for (const [g, title] of groups) {
       const list = LQ.BUILD.filter((b) => b.group === g && LQ.unlockedBuild(s, b));
@@ -578,6 +579,7 @@
     const inBr = (t) => resBr === 'all' || t.br === resBr;
     let h = `<div class="crewhead"><span><b>${known}</b> of ${total} ideas known</span><span class="idle">${LQ.refineLevels(s) ? 'refined ' + LQ.refineLevels(s) + ' times' : ''}</span></div>`;
     h += '<div class="chips">' + [['list', 'List'], ['map', 'Map']].map(([k, l]) => `<button data-do="resmode" data-id="${k}" aria-pressed="${resMode === k}">${l}</button>`).join('') + '</div>';
+    h += autoLine('research');
     if (resMode === 'map') { for (const t of T) if (LQ.unlockedTech(s, t)) seenTech.add(t.id); return h + researchMap(); }
     h += '<div class="chips">' + ['all'].concat(brs).map((b) => `<button data-do="br" data-id="${b}" aria-pressed="${resBr === b}">${b === 'all' ? 'All' : esc(LQ.BRANCHES[b])}</button>`).join('') + '</div>';
     // either-or doctrines
@@ -659,6 +661,23 @@
     return h + '</div>';
   }
 
+  function chorusSection() {
+    const lg = s.legacy, nw = (lg.worlds || []).length;
+    if (!nw && !lg.songs && !lg.echoes) return '';
+    let h = sec('The Chorus', lg.songs ? `${lg.echoes || 0} echoes · ${lg.songs} song${lg.songs > 1 ? 's' : ''}` : '');
+    h += `<p class="hint">Once ${LQ.CHORUS_AT} worlds are founded, they can sing to each other. Singing gives up your legacy, legacy upgrades and the worlds' bonus, and starts a fresh derelict, in return for echoes. Echoes buy much bigger changes, and they are never lost. Milestones, story logs and challenge rewards stay too.</p>`;
+    if (LQ.canSing(s)) h += item({ cls: 'feat hotb', title: 'Sing to the Chorus', tag: LQ.echoesEarned(s) + ' echoes', sub: 'More legacy earned before you sing means more echoes. Founding more worlds first is never wasted.', btn: btn('sing', '', 'Sing', null, { pri: true }) });
+    else h += `<p class="mini">${nw} of ${LQ.CHORUS_AT} worlds founded since the last song.</p>`;
+    if (lg.songs || lg.echoes) h += '<div class="list">' + LQ.CHORUS.map((c) => { const lv = LQ.chorusLv(s, c.id), max = c.max || 1, cc = LQ.chorusCost(s, c);
+      return item({ cls: lv ? 'keyb' : '', title: esc(c.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(c.text), btn: lv < max ? `<button class="act" data-do="chorus" data-id="${c.id}" ${(lg.echoes || 0) >= cc ? '' : 'disabled data-blocked="1"'}>${cc} echo${cc > 1 ? 'es' : ''}</button>` : '' }); }).join('') + '</div>';
+    return h;
+  }
+  function autoLine(kind) {
+    const id = kind === 'build' ? 'foreman' : 'scholar';
+    if (!LQ.chorusLv(s, id)) return '';
+    const off = s.autoOff && s.autoOff[kind];
+    return `<div class="setrow"><span>${kind === 'build' ? 'Ward builds the cheapest machine every 10s' : 'Ward researches the cheapest idea every 20s'}</span><div class="chips"><button data-do="auto" data-id="${kind}" aria-pressed="${!off}">${off ? 'Paused' : 'On'}</button></div></div>`;
+  }
   function panelLog() {
     const lg = s.legacy;
     const secs = [['story', 'Story'], ['deeds', 'Milestones'], ['legacy', 'Legacy'], ['stats', 'Stats'], ['settings', 'Settings']];
@@ -675,7 +694,8 @@
           return `<div class="${got ? 'got' : ''}" title="${esc(d.text)}"><b>${esc(d.name)}</b><span>${got ? 'Done' : esc(d.text)}</span>${got ? '' : `<i style="width:${(v / d.goal) * 100}%"></i>`}</div>`; }).join('') + '</div>';
     } else if (logSec === 'legacy') {
       h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 10}%)` : ''}. Every legacy point you have ever earned adds 0.25% to all production, spent or not, and each world makes probes and away teams 10% quicker. This run would earn ${LQ.legacyEarned(s)}${s.challenge ? ', including the challenge bonus' : ''}.</p>`;
-      h += '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1, pc = LQ.perkCost(s, p);
+      h += chorusSection();
+      h += sec('Legacy upgrades') + '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1, pc = LQ.perkCost(s, p);
         return item({ title: esc(p.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(p.text), btn: lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= pc ? '' : 'disabled data-blocked="1"'}>${pc} legacy</button>` : '' }); }).join('') + '</div>';
     } else if (logSec === 'stats') {
       const row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
@@ -760,7 +780,7 @@
   function structure() {
     const m = tab === 'missions' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, s.star.probes, s.drones - s.away, JSON.stringify(s.sites)] : [];
     return [tab, view, Object.keys(s.proj).length, JSON.stringify(s.b), Object.keys(s.tech).length, info.caps.drone, s.path, s.path2, s.wreck, s.worldName, s.legacy.points, s.pop > 0, s.wave,
-      tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
+      tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), JSON.stringify(s.legacy.chorus || {}), s.legacy.echoes, JSON.stringify(s.autoOff || {}), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
       (s.buffs || []).filter((x) => x.until > s.played).length, logSec, resBr, buyN, s.challenge, s.chalDone, resMode, selTech, tab === 'research' ? Object.keys(s.tech).join() : '', opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
   }
 
@@ -905,6 +925,13 @@
     else if (d === 'logsec') { logSec = id; sig = ''; $('panel').scrollTop = 0; }
     else if (d === 'chal') { if (LQ.chooseChallenge(s, id || null)) { sig = ''; save(); toast(id ? LQ.CHAL[id].name + ' accepted' : 'No challenge this run'); } }
     else if (d === 'zoom') { setZoom(mapZoom * +btn.dataset.n); return; }
+    else if (d === 'chorus') { if (LQ.buyChorus(s, id)) { sig = ''; save(); toast(LQ.CH[id].name + ' learned'); } }
+    else if (d === 'auto') { s.autoOff = s.autoOff || {}; s.autoOff[id] = !s.autoOff[id]; sig = ''; }
+    else if (d === 'sing') {
+      const e = LQ.echoesEarned(s);
+      const r = await dialog({ title: 'Sing to the Chorus?', body: `<p>Your worlds sing, and the song carries you to a new derelict. You earn <b>${e} echoes</b>. Your legacy points, legacy upgrades and the worlds' production bonus reset. Milestones, story logs, challenge rewards and echoes stay forever.</p>`, buttons: [{ label: 'Not yet', value: false }, { label: 'Sing', value: true, primary: true }] });
+      if (r.value) { const out = LQ.sing(s, Date.now()); if (out) { s = out.state; seenDrones = s.drones; view = 'ship'; tab = 'log'; logSec = 'legacy'; autoView = true; sig = ''; picSig = ''; save(); dialog({ title: 'The first song', body: `<p>${esc(s.log[s.log.length - 1].text)}</p><p>You have ${s.legacy.echoes} echoes to spend under The Chorus.</p>` }); } }
+    }
     else if (d === 'resmode') { resMode = id; sig = ''; }
     else if (d === 'buyn') { buyN = +btn.dataset.n; sig = ''; }
     else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; sfx('research'); toast(LQ.T[id].name + ' learned'); } }
@@ -980,7 +1007,7 @@
       const ev = LQ.maybeEvent(s);
       if (ev) { sig = ''; toast('Signal: ' + ev.title); sfx('signal'); if (!opt.calm && navigator.vibrate) try { navigator.vibrate(30); } catch (e) { /* not allowed */ } }
     }
-    if (dt <= 5) intros();
+    if (dt <= 5) { intros(); if (LQ.autoStep(s).length) sig = ''; }
     for (const d of LQ.checkDeeds(s)) { sig = ''; toast('Milestone: ' + d.name + ' · all production +1%'); sfx('milestone'); }
     if (s.drones > seenDrones) { if (seenDrones && s.drones <= 6) toast('A drone wakes up in its cradle'); seenDrones = s.drones; }
     render();

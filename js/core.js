@@ -387,6 +387,59 @@
   ];
   const perkCost = (s, p) => Math.ceil(p.cost * Math.pow(p.grow || 1, s.legacy.perks[p.id] || 0));
 
+  // the Chorus: a second, slower layer. Once three worlds are founded they can sing to each other.
+  // Singing gives up legacy, upgrades and the worlds' bonus for echoes, which buy much larger changes.
+  const CHORUS_AT = 3;
+  const CHORUS = [
+    { id: 'harmony', name: 'Harmony', cost: 2, max: 6, grow: 1.8, text: 'All production x1.5 per level, on top of everything else.' },
+    { id: 'resonance', name: 'Resonance', cost: 1, max: 10, grow: 1.4, text: 'Every seed ark earns 25% more legacy per level.' },
+    { id: 'foreman', name: 'Foreman protocol', cost: 2, text: 'Ward builds for you: every 10 seconds, the cheapest machine that makes something.' },
+    { id: 'scholar', name: 'Scholar protocol', cost: 2, text: 'Ward researches for you: every 20 seconds, the cheapest open idea (never an either-or choice).' },
+    { id: 'veterans', name: 'Veteran crew', cost: 3, text: 'Every run starts with the first four decks restored and six drones awake.' },
+    { id: 'chorusWorlds', name: 'Louder worlds', cost: 3, text: 'Each world founded adds 20% instead of 10%.' },
+    { id: 'echoPerks', name: 'Old habits', cost: 4, text: 'After each song, keep Head start, Deep memory and Old firmware without buying them again.' }
+  ];
+  const CH = Object.fromEntries(CHORUS.map((x) => [x.id, x]));
+  const chorusLv = (s, id) => (s.legacy.chorus && s.legacy.chorus[id]) || 0;
+  const chorusCost = (s, c) => Math.ceil(c.cost * Math.pow(c.grow || 1, chorusLv(s, c.id)));
+  const everWorlds = (s) => (s.legacy.allWorlds || []).concat(s.legacy.worlds || []);
+  const canSing = (s) => (s.legacy.worlds || []).length >= CHORUS_AT;
+  const echoesEarned = (s) => Math.floor(Math.pow((s.legacy.earned || 0) / 50, 0.75));
+  function sing(s, now) {
+    if (!canSing(s)) return null;
+    const lg = s.legacy, e = echoesEarned(s);
+    const keep = chorusLv(s, 'echoPerks') ? { headstart: 1, memory: 1, oldfirm: 1 } : {};
+    const nl = { points: 0, earned: 0, pastEarned: (lg.pastEarned || 0) + (lg.earned || 0), perks: keep, runs: lg.runs, worlds: [], allWorlds: everWorlds(s), deeds: lg.deeds, chals: lg.chals, stories: lg.stories, best: lg.best,
+      echoes: (lg.echoes || 0) + e, echoesEarned: (lg.echoesEarned || 0) + e, chorus: lg.chorus || {}, songs: (lg.songs || 0) + 1 };
+    const n = newGame(now, nl, s.codex);
+    addLog(n, 'The worlds sing to each other across the dark, and the song reaches back to a new derelict. Everything else is quiet again.');
+    return { state: n, echoes: e };
+  }
+  function buyChorus(s, id) {
+    const c = CH[id]; if (!c) return false;
+    const lv = chorusLv(s, id), cc = chorusCost(s, c);
+    if (lv >= (c.max || 1) || (s.legacy.echoes || 0) < cc) return false;
+    s.legacy.echoes -= cc; s.legacy.chorus = s.legacy.chorus || {}; s.legacy.chorus[id] = lv + 1;
+    return true;
+  }
+  // the protocols Ward runs for you once bought; the page calls this, so it never runs during catch-up
+  function autoStep(s) {
+    const done1 = [];
+    if (chorusLv(s, 'foreman') && !(s.autoOff && s.autoOff.build) && s.played - (s.autoB || 0) >= 10) {
+      s.autoB = s.played;
+      const list = BUILD.filter((b) => b.prod && unlockedBuild(s, b) && !(b.max && (s.b[b.id] || 0) >= b.max)).map((b) => ({ b, c: buildCost(s, b) })).filter((x) => canAfford(s, x.c));
+      list.sort((x, y) => Object.values(x.c).reduce((a, v) => a + v, 0) - Object.values(y.c).reduce((a, v) => a + v, 0));
+      if (list.length && build(s, list[0].b.id)) done1.push(list[0].b.name);
+    }
+    if (chorusLv(s, 'scholar') && !(s.autoOff && s.autoOff.research) && s.played - (s.autoR || 0) >= 20) {
+      s.autoR = s.played;
+      const list = TECH.filter((t) => !t.excl && !s.tech[t.id] && unlockedTech(s, t) && (!t.path || onPath(s, t.path))).map((t) => ({ t, c: techCost(s, t) })).filter((x) => canAfford(s, x.c));
+      list.sort((x, y) => Object.values(x.c).reduce((a, v) => a + v, 0) - Object.values(y.c).reduce((a, v) => a + v, 0));
+      if (list.length && research(s, list[0].t.id)) done1.push(list[0].t.name);
+    }
+    return done1;
+  }
+
   // optional challenges: harder runs that pay more legacy
   const CHALLENGES = [
     { id: 'skeleton', name: 'Skeleton crew', bonus: 0.6, text: 'Never more than 20 drones. Legacy +60%.', reward: 'Drones work 25% better in every run.' },
@@ -688,8 +741,10 @@
     { id: 'chal4', name: 'Every hardship', text: 'Launch a seed ark under each of the four challenges.', at: (s) => Object.keys(s.legacy.chals || {}).length, goal: 4 },
     { id: 'story3', name: 'Storyteller', text: 'See a story signal through to its end.', at: (s) => Object.keys(s.legacy.stories || {}).length, goal: 1 },
     { id: 'story6', name: 'Every tale', text: 'See all six story signals through to their end, across any runs.', at: (s) => Object.keys(s.legacy.stories || {}).length, goal: 6 },
-    { id: 'biome5', name: 'Many worlds', text: 'Found worlds of 3 different kinds.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.biome).filter(Boolean)).size, goal: 3 },
-    { id: 'paths3', name: 'Every road', text: 'Found a world on each of the three paths.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.path)).size, goal: 3 }
+    { id: 'song1', name: 'First song', text: 'Sing to the Chorus.', at: (s) => s.legacy.songs || 0, goal: 1 },
+    { id: 'song3', name: 'A long song', text: 'Sing to the Chorus 3 times.', at: (s) => s.legacy.songs || 0, goal: 3 },
+    { id: 'biome5', name: 'Many worlds', text: 'Found worlds of 3 different kinds.', at: (s) => new Set(everWorlds(s).map((w) => w.biome).filter(Boolean)).size, goal: 3 },
+    { id: 'paths3', name: 'Every road', text: 'Found a world on each of the three paths.', at: (s) => new Set(everWorlds(s).map((w) => w.path)).size, goal: 3 }
   ];
   function checkDeeds(s) {
     const got = [];
@@ -723,6 +778,7 @@
     if (!s.legacy.deeds) s.legacy.deeds = {};
     const pk = s.legacy.perks;
     if (pk.headstart) { s.proj.bay = 1; s.proj.spine = 1; s.r.scrap = 100; s.b.rig = 3; s.b.cell = 3; }
+    if ((s.legacy.chorus || {}).veterans) { for (const id of ['bay', 'spine', 'hangar', 'archive']) s.proj[id] = 1; s.drones = 6; s.r.scrap = 300; s.b.rig = Math.max(s.b.rig || 0, 4); s.b.cell = Math.max(s.b.cell || 0, 4); }
     if (pk.memory) { s.tech.sort = 1; s.tech.routing = 1; s.tech.compress = 1; }
     if (pk.charted) SYSTEMS.filter((x) => x.ring === 1).forEach((x) => { s.star.known[x.id] = 1; });
     if (pk.archive2) s.tech.refine1 = 3;
@@ -762,9 +818,10 @@
     if (flag(s, 'catWard')) add('archive', 0.2);
     if (flag(s, 'voteFarm')) add('food', 0.12);
     if (flag(s, 'voteSchool')) add('know', 0.2);
-    let all = 1 + 0.0025 * (s.legacy.earned || 0) + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.1 * (s.legacy.worlds || []).length + (b.all || 0);
+    let all = 1 + 0.0025 * (s.legacy.earned || 0) + 0.001 * (s.legacy.pastEarned || 0) + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + (chorusLv(s, 'chorusWorlds') ? 0.2 : 0.1) * (s.legacy.worlds || []).length + (b.all || 0);
     if (has(s, 'applied')) all += 0.01 * techCount(s);
     if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
+    all *= Math.pow(1.5, chorusLv(s, 'harmony'));
     return { b, all: Math.max(0.1, all) };
   }
   // total output multiplier for one building or job
@@ -1150,6 +1207,7 @@
     n += Math.floor(Object.values(s.b).reduce((a, x) => a + x, 0) / 40) + 2 * refineLevels(s);
     if (s.played < 5 * 3600) n += Math.floor((5 * 3600 - s.played) / 360);
     if (s.challenge && CHAL[s.challenge]) n = Math.floor(n * (1 + CHAL[s.challenge].bonus));
+    n = Math.floor(n * (1 + 0.25 * chorusLv(s, 'resonance')));
     return n;
   }
   function canLaunch(s) { return done(s, 'arkfoundry'); }
@@ -1332,7 +1390,7 @@
     foldCost, canFold, fold, claimCost, claim, makeProbe, probeTime, canProbe, launchProbe, canSend, sendTeam, siteDur, visibleSites,
     legacyEarned, canLaunch, launch, buyPerk, tick, catchUp, resVisible, unlockedBuild, unlockedJob, unlockedTech, addLog,
     BIOMES, BIO, BRANCHES, EXCL, MODULES, MOD, LAWS, LAW, LAW_COOLDOWN, TRAITS, TRAIT, EVENTS, EVT, DEEDS,
-    perkCost, CHALLENGES, CHAL, chooseChallenge, prodMult, powerDraw, nextBoost, needsMet, exclTaken, switchCost, slots, hasMod, modCost, install, uninstall, hasLaw, setLaw, hasTrait,
+    CHORUS, CH, CHORUS_AT, chorusLv, chorusCost, everWorlds, canSing, echoesEarned, sing, buyChorus, autoStep, perkCost, CHALLENGES, CHAL, chooseChallenge, prodMult, powerDraw, nextBoost, needsMet, exclTaken, switchCost, slots, hasMod, modCost, install, uninstall, hasLaw, setLaw, hasTrait,
     offerTraits, chooseTrait, maybeEvent, eventCost, eventGain, answerEvent, checkDeeds, deedCount, refineLevels, teamBoost, techCount
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LQ = api;
