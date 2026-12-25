@@ -69,6 +69,13 @@
       setTimeout(pump, 60);
     };
   }
+  function pop(el, text) {
+    const r = el.getBoundingClientRect();
+    const f = document.createElement('span'); f.className = 'popnum'; f.textContent = text;
+    f.style.left = (r.left + r.width / 2) + 'px'; f.style.top = r.top + 'px';
+    document.body.appendChild(f); setTimeout(() => f.remove(), 700);
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) { /* not allowed here */ }
+  }
   function toast(t) {
     const el = document.createElement('div');
     el.className = 'toast'; el.textContent = t;
@@ -100,7 +107,7 @@
     let secs = '', labels = '';
     for (const d of LQ.DECKS) {
       const c = SEC[d.id];
-      if (d.id !== 'spine') secs += `<g class="sec" id="sec-${d.id}" data-deck="${d.id}">${c.svg}</g>`;
+      if (d.id !== 'spine') secs += `<g class="sec-g" id="sec-${d.id}" data-deck="${d.id}">${c.svg}</g>`;
       const tx = c.side === 'l' ? 92 : 248;
       labels += `<g class="lab" id="lab-${d.id}" data-deck="${d.id}"><line x1="${c.side === 'l' ? 95 : 245}" y1="${c.ly - 4}" x2="${c.lx}" y2="${c.lyy}"/><text x="${tx}" y="${c.ly}" text-anchor="${c.side === 'l' ? 'end' : 'start'}">${esc(d.name)}</text></g>`;
     }
@@ -111,7 +118,7 @@
       <rect width="340" height="330" fill="url(#grid)"/>
       <ellipse id="shieldring" cx="170" cy="164" rx="112" ry="166" class="shieldring"/>
       <path class="hull" d="M170 2 L200 28 L238 60 L256 82 L256 150 L248 174 L250 278 L206 280 L200 324 L140 324 L134 280 L90 278 L92 174 L102 150 L102 62 L140 28 Z"/>
-      <g id="sec-spine" class="sec spine" data-deck="spine"><line x1="170" y1="40" x2="170" y2="282"/><circle cx="170" cy="64" r="2.5"/><circle cx="170" cy="108" r="2.5"/><circle cx="170" cy="150" r="2.5"/><circle cx="170" cy="242" r="2.5"/></g>
+      <g id="sec-spine" class="sec-g spine" data-deck="spine"><line x1="170" y1="40" x2="170" y2="282"/><circle cx="170" cy="64" r="2.5"/><circle cx="170" cy="108" r="2.5"/><circle cx="170" cy="150" r="2.5"/><circle cx="170" cy="242" r="2.5"/></g>
       ${secs}<g id="pods">${pods}</g><g id="drones">${drones}</g>${labels}
       <text id="modline" class="maptxt" x="6" y="322"></text>`;
   }
@@ -119,7 +126,7 @@
     const next = LQ.nextDeck(s);
     for (const d of LQ.DECKS) {
       const st = s.proj[d.id] ? 'on' : next === d ? 'next' : 'off';
-      for (const el of [$('sec-' + d.id), $('lab-' + d.id)]) if (el && el.dataset.st !== st) { el.dataset.st = st; el.setAttribute('class', el.id.startsWith('sec') ? 'sec ' + (d.id === 'spine' ? 'spine ' : '') + st : 'lab ' + st); }
+      for (const el of [$('sec-' + d.id), $('lab-' + d.id)]) if (el && el.dataset.st !== st) { el.dataset.st = st; el.setAttribute('class', el.id.startsWith('sec') ? 'sec-g ' + (d.id === 'spine' ? 'spine ' : '') + st : 'lab ' + st); }
     }
     $('pods').setAttribute('class', s.proj.cryo ? 'on' : s.proj.life ? 'warm' : '');
     $('shieldring').setAttribute('class', 'shieldring' + (s.proj.shield ? ' on' : ''));
@@ -205,9 +212,11 @@
   }
 
   // ---------------------------------------------------------------- costs
-  function costHTML(c, bar) {
-    return '<ul class="cost">' + Object.keys(c).map((r) =>
-      `<li data-r="${r}" data-v="${c[r]}">${bar ? '<i></i>' : ''}<span>${LQ.RES_INFO[r].name}</span><b>${fmt(c[r])}</b></li>`).join('') + '</ul>';
+  function costHTML(c) {
+    return '<span class="cost">' + Object.keys(c).map((r) => `<span data-r="${r}" data-v="${c[r]}">${fmt(c[r])} ${rn(r)}</span>`).join('') + '</span>';
+  }
+  function barsHTML(c) {
+    return '<div class="bars">' + Object.keys(c).map((r) => `<div data-r="${r}" data-v="${c[r]}"><i></i><span>${LQ.RES_INFO[r].name}</span><b>${fmt(c[r])}</b></div>`).join('') + '</div>';
   }
   function eta(c) {
     let worst = 0;
@@ -221,6 +230,11 @@
       worst = Math.max(worst, need / rate);
     }
     return worst ? { text: 'Ready in ' + fmtTime(worst) } : { text: 'Ready', ok: true };
+  }
+  function progress(c) {
+    let p = 1;
+    for (const r in c) p = Math.min(p, c[r] ? s.r[r] / c[r] : 1);
+    return Math.max(0, Math.min(1, p));
   }
   const costAttr = (c) => esc(JSON.stringify(c));
 
@@ -237,67 +251,67 @@
       bits.push('+' + fmt(def.cap[r] * f) + ' ' + rn(r) + ' storage');
     }
     if (def.drone) bits.push('+' + def.drone + ' drone berth' + (def.drone > 1 ? 's' : ''));
-    if (def.house) bits.push('Homes for ' + def.house);
-    if (def.morale) bits.push('Morale +' + Math.round(def.morale * 100) + '%');
-    if (def.season) bits.push('changes with the seasons');
+    if (def.house) bits.push('homes for ' + def.house);
+    if (def.morale) bits.push('morale +' + Math.round(def.morale * 100) + '%');
+    if (def.season) bits.push('seasonal');
     return bits.join(' · ');
   }
 
+  // ---------------------------------------------------------------- list items
+  function item(o) {
+    return `<div class="item ${o.cls || ''}" ${o.attr || ''}><div class="nm"><h3>${o.title}</h3>${o.count != null ? `<span class="count">${o.count}</span>` : ''}${o.tag ? `<span class="tag">${o.tag}</span>` : ''}</div>`
+      + (o.btn ? `<div class="side-btn">${o.btn}</div>` : '') + (o.sub ? `<div class="sub">${o.sub}</div>` : '') + (o.wide || '') + '</div>';
+  }
+  function btn(d, id, label, c, opts) {
+    opts = opts || {};
+    return `<button class="act ${opts.pri ? 'pri' : ''}" data-do="${d}" ${id ? `data-id="${id}"` : ''} ${c ? `data-cost='${costAttr(c)}'` : ''} ${opts.extra || ''}>${esc(label)}</button>`;
+  }
+  const reasonBtn = (text) => `<button class="act reason" disabled data-blocked="1">${esc(text)}</button>`;
+  const sec = (t, right) => `<h4 class="sec"><span>${t}</span>${right ? `<span>${right}</span>` : ''}</h4>`;
+
   // ---------------------------------------------------------------- panels
-  function projCard(p, big) {
+  const projTitle = (p) => p.id === 'wave' ? 'Wake the next ' + LQ.nextWave(s).toLocaleString('en-US') + ' sleepers' : p.name;
+  function projItem(p, feat) {
     const c = LQ.projCost(s, p);
-    const id = p.id;
-    return `<article class="card ${big ? 'big' : ''}" data-proj="${id}">
-      <p class="kicker">${p.deck ? 'Next deck' : p.act === 3 ? 'Colony' : p.act === 2 ? 'Ship and stars' : ''}</p>
-      <h3>${esc(id === 'wave' ? 'Wake the next ' + LQ.nextWave(s) + ' sleepers' : p.name)}</h3>
-      ${p.unlocks ? `<p class="unl">Unlocks ${esc(p.unlocks)}</p>` : ''}
-      ${costHTML(c, big)}<p class="eta" data-eta='${costAttr(c)}'></p>
-      <button class="act" data-do="complete" data-id="${id}" data-cost='${costAttr(c)}'>${p.deck ? 'Restore' : 'Complete'}</button></article>`;
+    if (feat) {
+      return item({ cls: 'feat', title: esc(projTitle(p)), tag: p.deck ? 'Next deck' : '', sub: p.unlocks ? 'Unlocks ' + esc(p.unlocks) : '',
+        btn: btn('complete', p.id, p.deck ? 'Restore' : 'Complete', c, { pri: true }), wide: barsHTML(c) + `<div class="wide eta" data-eta='${costAttr(c)}'></div>` });
+    }
+    return item({ title: esc(projTitle(p)), sub: costHTML(c) + (p.unlocks ? `<br>${esc(p.unlocks)}` : ''), btn: btn('complete', p.id, 'Complete', c, { pri: true }) });
   }
 
   function panelGoals() {
     const a = LQ.act(s);
-    const actNames = ['', 'Act 1: the ship', 'Act 2: the stars', 'Act 3: the colony'];
+    const actNames = ['', 'Restore the ship', 'Cross the Drift', 'Build ' + esc(s.worldName || 'the colony')];
     const inAct = LQ.PROJ.filter((p) => p.act === a);
     const nDone = inAct.filter((p) => s.proj[p.id]).length;
-    let h = `<div class="acthead"><h2>${actNames[a]}</h2><p>${nDone} of ${inAct.length} ${a === 1 ? 'decks restored' : 'goals done'}${s.legacy.runs ? ` · run ${s.legacy.runs + 1}` : ''}</p><div class="meter"><i style="width:${(nDone / inAct.length) * 100}%"></i></div></div>`;
-    if (!s.proj.bay) h += '<p class="hint">Tap Salvage to gather scrap. Ten scrap wakes the maintenance bay, and the bay lets you build machines that salvage for you.</p>';
-    if (s.proj.archive && !s.path) h += pathCard(false);
-    else if (s.path && s.legacy.perks.twin && !s.path2) h += pathCard(true);
-    if (s.sites.wreck && !s.wreck) h += `<article class="card big"><p class="kicker">A choice</p><h3>The Lantern's wreck</h3>
-      <p class="unl">Strip it for parts, which makes the shuttle hangar and lander bay 40% cheaper. Or leave it whole as a memorial, which gives the colony the Lantern's seed vault: food +25% and a little more morale.</p>
-      <div class="row2"><button class="act" data-do="wreck" data-id="strip">Strip it for parts</button><button class="act" data-do="wreck" data-id="memorial">Leave it as a memorial</button></div></article>`;
-    if (s.proj.surveyLife && !s.worldName) h += `<article class="card big"><p class="kicker">The new world</p><h3>Name the world</h3><p class="unl">Everyone who lands will call it by the name you choose.</p><button class="act" data-do="name">Name it</button></article>`;
-    if (LQ.canLaunch(s)) h += `<article class="card big ark"><p class="kicker">Prestige</p><h3>Launch the seed ark</h3>
-      <p class="unl">Start a new run with M-0 on a new derelict. You keep your legacy, story logs and this world's bonus. This run earns <b>${LQ.legacyEarned(s)}</b> legacy.</p>
-      <button class="act" data-do="launch">Launch the seed ark</button></article>`;
+    let h = `<div class="acthead"><h2>${actNames[a]}</h2><div class="meter"><i style="width:${(nDone / inAct.length) * 100}%"></i></div><span>${nDone} of ${inAct.length}${s.legacy.runs ? ` · run ${s.legacy.runs + 1}` : ''}</span></div>`;
+    if (!s.proj.bay) h += '<p class="hint">Tap Salvage to gather scrap. Ten scrap wakes the maintenance bay, which lets you build machines that salvage for you.</p>';
+    if (s.proj.archive && !s.path) h += pathItems(false);
+    else if (s.path && s.legacy.perks.twin && !s.path2) h += pathItems(true);
+    if (s.sites.wreck && !s.wreck) h += item({ cls: 'feat hotb', title: 'The Lantern\'s wreck', tag: 'A choice',
+      wide: '<p class="wide">Strip it for parts: the shuttle hangar and lander bay cost 40% less. Or leave it whole as a memorial: the Lantern\'s seed vault gives the colony food +25% and a little more morale.</p><div class="btns">' + btn('wreck', 'strip', 'Strip it for parts') + btn('wreck', 'memorial', 'Leave a memorial') + '</div>' });
+    if (s.proj.surveyLife && !s.worldName) h += item({ cls: 'feat hotb', title: 'Name the world', sub: 'Everyone who lands will call it by the name you choose.', btn: btn('name', '', 'Name it', null, { pri: true }) });
+    if (LQ.canLaunch(s)) h += item({ cls: 'feat hotb', title: 'Launch the seed ark', tag: 'Prestige', sub: `Start a new run with lasting bonuses. This run earns <b>${LQ.legacyEarned(s)}</b> legacy.`, btn: btn('launch', '', 'Launch', null, { pri: true }) });
     const nd = LQ.nextDeck(s);
-    if (nd) h += LQ.projState(s, nd) === 'open' ? projCard(nd, true) : `<article class="card big"><p class="kicker">Next deck</p><h3>${esc(nd.name)}</h3><p class="warn">${esc(LQ.reqText(s, nd))}</p>${costHTML(LQ.projCost(s, nd), true)}</article>`;
+    if (nd) h += LQ.projState(s, nd) === 'open' ? projItem(nd, true) : item({ cls: 'feat', title: esc(nd.name), tag: 'Next deck', sub: `<span class="tag">${esc(LQ.reqText(s, nd))}</span>`, wide: barsHTML(LQ.projCost(s, nd)) });
     const open = LQ.PROJ.filter((p) => !p.deck && LQ.projState(s, p) === 'open');
     if (LQ.projState(s, LQ.WAVE_PROJ) === 'open') open.push(LQ.WAVE_PROJ);
-    if (open.length) h += '<div class="grid">' + open.map((p) => projCard(p)).join('') + '</div>';
+    if (open.length) h += sec('Goals you can work on') + '<div class="list">' + open.map((p) => projItem(p)).join('') + '</div>';
     const blocked = LQ.PROJ.filter((p) => !p.deck && LQ.projState(s, p) === 'blocked' && p.act <= a);
     if (LQ.done(s, 'wave1') && LQ.projState(s, LQ.WAVE_PROJ) === 'blocked') blocked.push(LQ.WAVE_PROJ);
-    if (blocked.length) h += '<h4 class="sub">Waiting on something</h4><ul class="blocked">' + blocked.map((p) => `<li><b>${esc(p.id === 'wave' ? 'Wake the next ' + LQ.nextWave(s) : p.name)}</b><span>${esc(LQ.reqText(s, p))}</span></li>`).join('') + '</ul>';
-    if (a === 1) {
-      h += '<ol class="decklist">' + LQ.DECKS.map((d, i) => {
-        const st = s.proj[d.id] ? 'on' : nd === d ? 'next' : 'off';
-        return `<li class="${st}" data-row="${d.id}"><span class="n">${i + 1}</span><span class="nm">${esc(d.name)}</span><span class="st">${st === 'on' ? 'Restored' : st === 'next' ? 'Next' : 'Dark'}</span></li>`;
-      }).join('') + '</ol>';
-    } else {
-      const doneP = LQ.PROJ.filter((p) => s.proj[p.id] && p.act >= 2);
-      if (doneP.length) h += '<h4 class="sub">Done</h4><ul class="donelist">' + doneP.map((p) => `<li>${esc(p.name)}</li>`).join('') + '</ul>';
-    }
-    if (a < 2) h += `<article class="card locked"><p class="kicker">Act 2</p><h3>The stars</h3><p>Light the fold drive to move the ship. Then probes, away teams and outposts across the Drift, following a very old distress beacon.</p></article>`;
-    if (a < 3) h += `<article class="card locked"><p class="kicker">Act 3</p><h3>The colony</h3><p>Find a world that can hold 4,096 sleepers. Wake them, land them and build a home.</p></article>`;
+    if (blocked.length) h += sec('Waiting on something') + '<div class="waiting">' + blocked.map((p) => `<div><b>${esc(projTitle(p))}</b><span>${esc(LQ.reqText(s, p))}</span></div>`).join('') + '</div>';
+    const doneP = LQ.PROJ.filter((p) => s.proj[p.id] && p.act === a);
+    if (doneP.length) h += `<p class="mini">Done: ${doneP.map((p) => esc(p.name)).join(', ')}.</p>`;
+    if (a === 1) h += '<p class="mini">Somewhere aft, 4,096 people are asleep and waiting. The ship has to fly again before they can go anywhere.</p>';
+    if (a === 2) h += '<p class="mini">Somewhere out here is a world that can hold them.</p>';
     return h;
   }
-  function pathCard(second) {
+  function pathItems(second) {
     const opts = Object.entries(LQ.PATHS).filter(([k]) => k !== s.path);
-    return `<article class="card big"><p class="kicker">${second ? 'Twin paths' : 'Ward asks'}</p><h3>${second ? 'Choose a second path' : 'What should the ship put first?'}</h3>
-      <p class="unl">${second ? 'Your legacy lets you walk two paths this run.' : 'Your path shapes this run: its upgrades, how it plays and whose story you hear. A future run can choose differently.'}</p>
-      <div class="paths">${opts.map(([k, p]) => `<div class="path"><h4>${esc(p.name)}</h4><p>${esc(p.style)}</p><p class="flav">${esc(p.perks)}</p><p class="flav">Story: ${esc(p.who)}</p>
-      <button class="act" data-do="path" data-id="${k}" data-second="${second ? 1 : ''}">Choose ${esc(p.name)}</button></div>`).join('')}</div></article>`;
+    return sec(second ? 'Twin paths: choose a second path' : 'Ward asks: what should the ship put first?')
+      + `<p class="hint">${second ? 'Your legacy lets you walk two paths this run.' : 'Your path shapes this run: its upgrades, how it plays and whose story you hear. A future run can choose differently.'}</p><div class="list">`
+      + opts.map(([k, p]) => item({ cls: 'feat', title: esc(p.name), tag: esc(p.who), sub: esc(p.style) + '<br>' + esc(p.perks), btn: btn('path', k, 'Choose', null, { pri: true, extra: `data-second="${second ? 1 : ''}"` }) })).join('') + '</div>';
   }
 
   function panelBuild() {
@@ -308,34 +322,34 @@
     for (const [g, title] of groups) {
       const list = LQ.BUILD.filter((b) => b.group === g && LQ.unlockedBuild(s, b));
       if (!list.length) continue;
-      h += `<h4 class="sub">${title}</h4><div class="grid">` + list.map((b) => {
+      h += sec(title) + '<div class="list">' + list.map((b) => {
         const c = LQ.buildCost(s, b);
         const maxed = b.max && (s.b[b.id] || 0) >= b.max;
-        return `<article class="card"><header><h3>${esc(b.name)}</h3><span class="count">${s.b[b.id] || 0}</span></header>
-          <p class="fx">${effectLine(b)}</p><p class="flav">${esc(b.text)}</p>${maxed ? '<p class="flav">Built as many as can help.</p>' : costHTML(c)}
-          ${maxed ? '' : `<button class="act" data-do="build" data-id="${b.id}" data-cost='${costAttr(c)}'>Build</button>`}</article>`;
+        return item({ title: esc(b.name), count: s.b[b.id] || 0, attr: `title="${esc(b.text)}"`,
+          sub: `<span class="fx">${effectLine(b)}</span><br>${maxed ? 'Built as many as can help' : costHTML(c)}`,
+          btn: maxed ? '' : btn('build', b.id, 'Build', c) });
       }).join('') + '</div>';
     }
     return h || '<p class="empty">Restore the maintenance bay to start building.</p>';
   }
 
-  function jobRows(kind, steps) {
-    return '<div class="jobs">' + LQ.JOBS.filter((j) => j.kind === kind && LQ.unlockedJob(s, j)).map((j) => `
-      <div class="job"><div class="jt"><h3>${esc(j.name)}</h3><p>${effectLine(j)}</p><p class="flav">${esc(j.text)}</p></div>
-      <div class="stepper">${steps.map((n) => n < 0 ? `<button data-do="job" data-id="${j.id}" data-n="${n}" aria-label="${-n} fewer ${esc(j.name)}">${n === -1 ? '−' : '−' + -n}</button>` : '').join('')}
-      <output id="job-${j.id}">${s.jobs[j.id] || 0}</output>
-      ${steps.map((n) => n > 0 ? `<button data-do="job" data-id="${j.id}" data-n="${n}" aria-label="${n} more ${esc(j.name)}">${n === 1 ? '+' : '+' + n}</button>` : '').join('')}</div></div>`).join('') + '</div>';
+  function jobItems(kind, steps) {
+    return '<div class="list">' + LQ.JOBS.filter((j) => j.kind === kind && LQ.unlockedJob(s, j)).map((j) => {
+      const st = `<div class="stepper">${steps.filter((n) => n < 0).map((n) => `<button data-do="job" data-id="${j.id}" data-n="${n}" aria-label="${-n} fewer ${esc(j.name)}">${n === -1 ? '−' : '−' + -n}</button>`).join('')}
+        <output id="job-${j.id}">${s.jobs[j.id] || 0}</output>
+        ${steps.filter((n) => n > 0).map((n) => `<button data-do="job" data-id="${j.id}" data-n="${n}" aria-label="${n} more ${esc(j.name)}">${n === 1 ? '+' : '+' + n}</button>`).join('')}</div>`;
+      return `<div class="item" title="${esc(j.text)}"><div class="nm"><h3>${esc(j.name)}</h3></div>${st}<div class="sub fx">${effectLine(j)}</div></div>`;
+    }).join('') + '</div>';
   }
   function panelCrew() {
-    let h = `<div class="dronehead"><div><b id="dr-count">${s.drones}</b> / <span id="dr-cap">${info.caps.drone}</span> drones</div>
-      <div class="idle" id="dr-idle"></div><div class="boot"><span>Next drone</span><div class="meter"><i id="dr-boot"></i></div></div></div>
-      <p class="hint">Each working drone draws ${LQ.DRONE_POWER} power/s. Idle drones and drones away on teams draw nothing.</p>`;
-    h += jobRows('drone', s.drones >= 20 ? [-5, -1, 1, 5] : [-1, 1]);
+    let h = `<div class="crewhead"><span><b id="dr-count">${s.drones}</b> / <span id="dr-cap">${info.caps.drone}</span> drones</span><span class="idle" id="dr-idle"></span>
+      <span class="boot"><span class="meter"><i id="dr-boot"></i></span></span></div>`;
+    h += jobItems('drone', s.drones >= 20 ? [-5, -1, 1, 5] : [-1, 1]);
+    h += `<p class="mini">Working drones draw ${LQ.DRONE_POWER} power/s each. Idle drones and away teams draw nothing.</p>`;
     if (s.pop > 0) {
-      h += `<h4 class="sub">Colonists</h4><div class="dronehead"><div><b id="pop-count">${fmt(s.pop)}</b> awake</div><div class="idle" id="pop-idle"></div>
-        <div class="flav" id="pop-line"></div></div>
-        <p class="hint">Each colonist eats ${0.08} food/s. Morale changes how hard everyone works. Winter halves what fields and farmers grow.</p>`;
-      h += jobRows('pop', [-10, -1, 1, 10]);
+      h += sec('Colonists') + `<div class="crewhead"><span><b id="pop-count">${fmt(s.pop)}</b> awake</span><span class="idle" id="pop-idle"></span><span class="idle" id="pop-line"></span></div>`;
+      h += jobItems('pop', [-10, -1, 1, 10]);
+      h += '<p class="mini">Each colonist eats 0.08 food/s. Morale changes how hard everyone works, and winter cuts what fields and farmers grow.</p>';
     }
     return h;
   }
@@ -347,77 +361,73 @@
       for (const a of [3, 2, 1]) {
         const list = open.filter((t) => t.act === a);
         if (!list.length) continue;
-        h += `<h4 class="sub">${['', 'Ship', 'Stars', 'Colony'][a]}</h4><div class="grid">` + list.map((t) => {
+        h += sec(['', 'Ship', 'Stars', 'Colony'][a]) + '<div class="list">' + list.map((t) => {
           const c = LQ.techCost(s, t);
-          return `<article class="card ${t.key ? 'key' : ''} ${t.path ? 'pathc' : ''}">${t.path ? `<p class="kicker">${esc(LQ.PATHS[t.path].name)} path</p>` : t.key ? '<p class="kicker">Key research</p>' : ''}<h3>${esc(t.name)}</h3><p class="fx">${esc(t.text)}</p>${costHTML(c)}
-            <button class="act" data-do="research" data-id="${t.id}" data-cost='${costAttr(c)}'>Research</button></article>`;
+          return item({ cls: t.key ? 'keyb' : '', title: esc(t.name), tag: t.path ? esc(LQ.PATHS[t.path].name) + ' path' : t.key ? 'Key' : '',
+            sub: `<span class="fx">${esc(t.text)}</span><br>${costHTML(c)}`, btn: btn('research', t.id, 'Research', c) });
         }).join('') + '</div>';
       }
     } else h = '<p class="empty">Nothing to research right now. Restore more of the ship to find new ideas.</p>';
     const doneT = LQ.TECH.filter((t) => s.tech[t.id]);
-    if (doneT.length) h += '<h4 class="sub">Known</h4><ul class="known">' + doneT.map((t) => `<li><b>${esc(t.name)}</b> ${esc(t.text)}</li>`).join('') + '</ul>';
+    if (doneT.length) h += `<p class="mini">Known: ${doneT.map((t) => esc(t.name)).join(', ')}.</p>`;
     return h;
   }
 
   function panelMissions() {
     const loc = s.star.loc;
     const here = loc && LQ.SYS[loc];
-    let h = `<article class="card big"><p class="kicker">The ship is at</p><h3>${esc(here ? LQ.sysName(s, loc) : 'the edge of the Drift')}</h3>
-      <p class="unl">${esc(here ? LQ.SYS[loc].kind : 'Nothing here but the dark. Scout a system, then fold to it.')}</p>`;
+    let claim = '';
     if (here && LQ.SYS[loc].type !== 'home' && LQ.SYS[loc].type !== 'white') {
-      if (s.star.claimed[loc]) h += '<p class="fx">Claimed. Its outposts are in Build.</p>';
-      else { const c = LQ.claimCost(s, loc); h += `<p class="flav">Claim it to build outposts here.</p>${costHTML(c)}<button class="act" data-do="claim" data-cost='${costAttr(c)}'>Claim ${esc(LQ.sysName(s, loc))}</button>`; }
+      if (s.star.claimed[loc]) claim = 'Claimed. Its outposts are in Build.';
+      else { const c = LQ.claimCost(s, loc); claim = 'Claim it to build outposts here: ' + costHTML(c); }
     }
-    h += '</article>';
-    // away teams
+    const canClaim = here && !s.star.claimed[loc] && LQ.SYS[loc].type !== 'home' && LQ.SYS[loc].type !== 'white';
+    let h = item({ cls: 'feat', title: esc(here ? LQ.sysName(s, loc) : 'The edge of the Drift'), tag: 'Ship is here',
+      sub: esc(here ? LQ.SYS[loc].kind : 'Nothing here but the dark. Scout a system, then fold to it.') + (claim ? '<br>' + claim : ''),
+      btn: canClaim ? btn('claim', '', 'Claim', LQ.claimCost(s, loc)) : '' });
     const sites = LQ.visibleSites(s).filter((x) => x.sys === loc);
     const out = s.star.missions;
-    if (sites.length || out.length) {
-      h += '<h4 class="sub">Away teams</h4><div class="grid">';
-      for (const site of sites) {
+    const flights = s.star.flights;
+    if (out.length || flights.length) h += sec('Out right now') + '<div class="waiting">' + out.map((m) => `<div><b>${esc(LQ.SITE[m.site].name)}</b><span data-end="${m.end}"></span></div>`).join('')
+      + flights.map((f) => `<div><b>Probe to ${esc(LQ.sysName(s, f.sys))}</b><span data-end="${f.end}"></span></div>`).join('') + '</div>';
+    if (sites.length) {
+      h += sec('Away teams', `${LQ.idle(s)} idle drones`) + '<div class="list">' + sites.map((site) => {
         const ok = LQ.canSend(s, site.id);
-        h += `<article class="card ${site.once ? 'key' : ''}">${site.once ? '<p class="kicker">Story</p>' : ''}<h3>${esc(site.name)}</h3>
-          <p class="fx">${site.drones} drones · ${fmtTime(LQ.siteDur(s, site))}</p>
-          <p class="flav">Brings back ${Object.entries(site.reward).map(([r, v]) => fmt(v) + ' ' + rn(r)).join(', ')}${site.log ? ', and a log' : ''}.</p>
-          <button class="act" data-do="send" data-id="${site.id}" ${ok === true ? '' : 'disabled data-blocked="1"'}>${ok === true ? 'Send the team' : esc(ok)}</button></article>`;
-      }
-      h += '</div>';
-      if (out.length) h += '<ul class="flights">' + out.map((m) => `<li><p><b>${esc(LQ.SITE[m.site].name)}</b> at ${esc(LQ.sysName(s, LQ.SITE[m.site].sys))}</p><span data-end="${m.end}"></span></li>`).join('') + '</ul>';
+        return item({ cls: site.once ? 'keyb' : '', title: esc(site.name), tag: site.once ? 'Story' : '',
+          sub: `<span class="fx">${site.drones} drones · ${fmtTime(LQ.siteDur(s, site))}</span><br>Brings back ${Object.entries(site.reward).map(([r, v]) => fmt(v) + ' ' + rn(r)).join(', ')}${site.log ? ', and a log' : ''}`,
+          btn: ok === true ? btn('send', site.id, 'Send') : reasonBtn(ok) });
+      }).join('') + '</div>';
     }
-    // probes
-    if (s.proj.probebay) {
-      h += `<h4 class="sub">Probes</h4><div class="probehead"><span><b>${s.star.probes}</b> ready</span>
-        <button class="act small" data-do="probe" data-cost='${costAttr(LQ.PROBE_COST)}'>Build a probe · ${LQ.PROBE_COST.alloy} alloy, ${LQ.PROBE_COST.circuits} circuits</button></div>`;
-      if (s.star.flights.length) h += '<ul class="flights">' + s.star.flights.map((f) => `<li><b>Probe to ${esc(LQ.sysName(s, f.sys))}</b><span data-end="${f.end}"></span></li>`).join('') + '</ul>';
-    } else h += '<p class="hint">Build the probe bay to scout systems before you fold to them.</p>';
-    // systems
-    h += '<h4 class="sub">Systems</h4><ul class="systems">';
+    if (s.proj.probebay) h += sec('Probes') + item({ title: 'Probes ready', count: s.star.probes, sub: 'Each costs ' + costHTML(LQ.PROBE_COST), btn: btn('probe', '', 'Build', LQ.PROBE_COST) });
+    else h += '<p class="mini">Build the probe bay (in Goals) to scout systems before you fold to them.</p>';
+    h += sec('Systems', 'Fold range: ring ' + LQ.foldRange(s)) + '<div class="list">';
     for (const x of LQ.SYSTEMS) {
       if (!LQ.sysOpen(s, x.id)) continue;
       const known = s.star.known[x.id];
       const cf = LQ.canFold(s, x.id), cpb = LQ.canProbe(s, x.id);
       const fc = LQ.foldCost(s, x.id);
-      h += `<li data-sysrow="${x.id}"><div><b>${esc(known ? LQ.sysName(s, x.id) : 'Unscouted system')}</b><span class="flav">Ring ${x.ring}${known ? ' · ' + esc(x.kind) : ''}${s.star.claimed[x.id] ? ' · claimed' : ''}${loc === x.id ? ' · ship is here' : ''}</span></div>
-        <div class="sysbtns">${!known ? `<button class="act small" data-do="launchprobe" data-id="${x.id}" ${cpb === true ? '' : 'disabled data-blocked="1"'}>${cpb === true ? 'Send probe · ' + fmtTime(LQ.probeTime(s, x.id)) : esc(cpb)}</button>`
-        : loc === x.id ? '' : `<button class="act small" data-do="fold" data-id="${x.id}" ${cf === true ? `data-cost='${costAttr(fc)}'` : 'disabled data-blocked="1"'}>${cf === true ? `Fold · ${fc.deut} deuterium, ${fmt(fc.power)} power` : esc(cf)}</button>`}</div></li>`;
+      let b = '';
+      if (!known) b = cpb === true ? btn('launchprobe', x.id, 'Probe') : reasonBtn(cpb);
+      else if (loc !== x.id) b = cf === true ? btn('fold', x.id, 'Fold', fc) : reasonBtn(cf);
+      h += item({ attr: `data-sysrow="${x.id}"`, title: esc(known ? LQ.sysName(s, x.id) : 'Unscouted system'), tag: s.star.claimed[x.id] ? 'Claimed' : loc === x.id ? 'Here' : '',
+        sub: `Ring ${x.ring}${known ? ' · ' + esc(x.kind) : ''}${!known && cpb === true ? ' · probe takes ' + fmtTime(LQ.probeTime(s, x.id)) : ''}${known && loc !== x.id && cf === true ? ' · fold costs ' + costHTML(fc) : ''}`, btn: b });
     }
-    return h + '</ul>';
+    return h + '</div>';
   }
 
   function panelLog() {
     let h = '';
     const found = Object.keys(s.codex).filter((k) => LQ.LOGS[k]);
-    h += `<h4 class="sub">Story logs · ${found.length} of ${Object.keys(LQ.LOGS).length} found</h4>`;
+    h += sec('Story logs', `${found.length} of ${Object.keys(LQ.LOGS).length} found`);
     h += found.length ? '<div class="codex">' + found.map((k) => { const l = LQ.LOGS[k]; return `<details><summary>${esc(l.title)}</summary>${logHTML(l)}</details>`; }).join('') + '</div>' : '<p class="empty">None yet. They turn up as you restore the ship.</p>';
-    h += '<h4 class="sub">Ship log</h4><ol class="log">' + s.log.slice().reverse().slice(0, 40).map((l) => `<li><time>${fmtTime(l.t || 0)}</time><p>${esc(l.text)}</p></li>`).join('') + '</ol>';
     const lg = s.legacy;
-    h += `<h4 class="sub">Legacy</h4><p class="hint"><b class="big">${lg.points}</b> legacy to spend · ${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${(lg.worlds.length * 5)}%)` : ''}</p>
-      <p class="hint">Earn legacy by launching a seed ark once the colony has built the ark foundry. This run would earn ${LQ.legacyEarned(s)} so far.</p>
-      <div class="grid">${LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1; return `<article class="card"><header><h3>${esc(p.name)}</h3><span class="count">${max > 1 ? lv + '/' + max : lv ? 'Owned' : ''}</span></header><p class="flav">${esc(p.text)}</p>
-        ${lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= p.cost ? '' : 'disabled data-blocked="1"'}>${p.cost} legacy</button>` : ''}</article>`; }).join('')}</div>`;
-    if ((lg.worlds || []).length) h += '<ul class="known">' + lg.worlds.map((w) => `<li><b>${esc(w.name)}</b> · ${fmt(w.pop)} people · ${esc(LQ.PATHS[w.path] ? LQ.PATHS[w.path].name : '')} path</li>`).join('') + '</ul>';
-    h += `<section class="settings"><h4 class="sub">Save</h4>
-      <p class="hint">The game saves itself every few seconds in this browser. Keep a copy of the save code as a backup, or to move to another device.</p>
+    h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 5}%)` : ''}. Launch a seed ark once the colony builds the ark foundry. This run would earn ${LQ.legacyEarned(s)}.</p>`;
+    h += '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1;
+      return item({ title: esc(p.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(p.text), btn: lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= p.cost ? '' : 'disabled data-blocked="1"'}>${p.cost} legacy</button>` : '' }); }).join('') + '</div>';
+    if ((lg.worlds || []).length) h += `<p class="mini">Worlds: ${lg.worlds.map((w) => `${esc(w.name)} (${fmt(w.pop)} people)`).join(', ')}.</p>`;
+    h += sec('Ship log') + '<ol class="log">' + s.log.slice().reverse().slice(0, 40).map((l) => `<li><time>${fmtTime(l.t || 0)}</time><p>${esc(l.text)}</p></li>`).join('') + '</ol>';
+    h += `<section class="settings">${sec('Save')}
+      <p class="hint">The game saves itself every few seconds in this browser. Copy the save code as a backup, or to move to another device.</p>
       <div class="row"><button data-do="copysave">Copy save code</button><button data-do="showload">Load a save code</button></div>
       <div id="loadbox" hidden><textarea id="savecode" rows="3" placeholder="Paste a save code"></textarea><button data-do="loadsave">Load it</button></div>
       <div class="row"><button class="danger" data-do="reset">Start over</button></div>
@@ -425,12 +435,51 @@
     return h;
   }
 
+  // the goal bar: the next big thing, always in view above the tabs
+  function goalPick() {
+    const nd = LQ.nextDeck(s);
+    const cands = LQ.PROJ.filter((p) => LQ.projState(s, p) === 'open');
+    if (LQ.projState(s, LQ.WAVE_PROJ) === 'open') cands.push(LQ.WAVE_PROJ);
+    if (nd && cands.includes(nd)) return nd;
+    if (!cands.length) return nd || null;
+    let best = cands[0], bp = -1;
+    for (const p of cands) { const pr = progress(LQ.projCost(s, p)); if (pr > bp) { bp = pr; best = p; } }
+    return best;
+  }
+  let goalId = '';
+  function updateGoalBar() {
+    const gb = $('goalbar');
+    const special = (s.proj.archive && !s.path) ? 'path' : (s.sites.wreck && !s.wreck) ? 'wreck' : (s.proj.surveyLife && !s.worldName) ? 'name' : LQ.canLaunch(s) ? 'launch' : '';
+    const p = special ? null : goalPick();
+    const key = special || (p ? p.id + ':' + (s.wave || 0) + ':' + LQ.projState(s, p) : 'none');
+    if (key !== goalId) {
+      goalId = key;
+      if (special) {
+        const txt = { path: 'Choose your path for this run', wreck: 'Decide what to do with the Lantern\'s wreck', name: 'Name the new world', launch: 'The seed ark is ready to launch' }[special];
+        gb.innerHTML = `<div class="gtxt"><b>${txt}</b><span>Waiting for you in Goals</span></div><button class="act pri" data-tab="goals">Open</button>`;
+      } else if (!p) gb.innerHTML = '<div class="gtxt"><b>Everything is done for now</b><span>Keep the colony growing</span></div>';
+      else {
+        const st = LQ.projState(s, p);
+        const c = LQ.projCost(s, p);
+        gb.innerHTML = `<div class="gtxt"><b>${esc(projTitle(p))}</b><span id="gb-eta">${st === 'open' ? '' : esc(LQ.reqText(s, p))}</span><span class="meter"><i id="gb-bar"></i></span></div>`
+          + (st === 'open' ? `<button class="act pri" data-do="complete" data-id="${p.id}" data-cost='${costAttr(c)}'>${p.deck ? 'Restore' : 'Go'}</button>` : '');
+        gb.dataset.cost = JSON.stringify(c); gb.dataset.open = st === 'open' ? '1' : '';
+      }
+    }
+    if (!special && p) {
+      const c = JSON.parse(gb.dataset.cost || '{}');
+      const bar = $('gb-bar'); if (bar) bar.style.width = progress(c) * 100 + '%';
+      const b = gb.querySelector('button[data-cost]'); if (b) b.disabled = !LQ.canAfford(s, c);
+      if (gb.dataset.open) { const e = eta(c); const el = $('gb-eta'); if (el && el.textContent !== e.text) el.textContent = e.text; }
+    }
+  }
+
   const PANELS = { goals: panelGoals, build: panelBuild, crew: panelCrew, research: panelResearch, missions: panelMissions, log: panelLog };
   function tabVisible(v) {
     return v === 'goals' || v === 'log' || (v === 'build' && s.proj.bay) || (v === 'crew' && s.proj.hangar) || (v === 'research' && s.proj.archive) || (v === 'missions' && s.proj.drive);
   }
   function viewVisible(v) { return v === 'ship' || (v === 'stars' && s.proj.drive) || (v === 'colony' && s.proj.landing); }
-  function setTab(v) { if (!tabVisible(v)) return; tab = v; sig = ''; render(); }
+  function setTab(v) { if (!tabVisible(v)) return; tab = v; sig = ''; render(); $('panel').scrollTop = 0; }
   function setView(v) { if (!viewVisible(v)) return; view = v; autoView = false; sig = ''; picSig = ''; render(); }
 
   function structure() {
@@ -476,16 +525,16 @@
       el.querySelector('i').style.width = Math.min(100, (s.r[r] / cp[r]) * 100) + '%';
     }
     $('tap').hidden = view !== 'ship';
-    $('tapval').textContent = '+' + fmt(LQ.tapValue(s)) + ' scrap';
+    $('tapval').textContent = '+' + fmt(LQ.tapValue(s));
     const bo = $('brownout');
     const warn = info.pf < 0.999 ? `Brownout: power-hungry machines are running at ${Math.round(info.pf * 100)}%. Build more power, or move drones to linemen.`
       : s.starving ? 'Food is short. Colonists work at half strength until there is enough to eat. Move people to farming, or build domes and fields.' : '';
     bo.hidden = !warn; if (warn && bo.textContent !== warn) bo.textContent = warn;
 
     const a = LQ.act(s);
-    $('actline').textContent = a === 1 ? `Act 1 · ${LQ.DECKS.filter((d) => s.proj[d.id]).length} of ${LQ.DECKS.length} decks` : a === 2 ? 'Act 2 · the stars' : `Act 3 · ${s.pop.toLocaleString('en-US')} of ${LQ.SLEEPERS.toLocaleString('en-US')} awake`;
+    $('actline').textContent = a === 1 ? `${LQ.DECKS.filter((d) => s.proj[d.id]).length} of ${LQ.DECKS.length} decks restored` : a === 2 ? `${Object.keys(s.star.known).length} systems charted` : `${s.pop.toLocaleString('en-US')} of ${LQ.SLEEPERS.toLocaleString('en-US')} awake`;
 
-    for (const li of document.querySelectorAll('#panel .cost li')) {
+    for (const li of document.querySelectorAll('#panel [data-r][data-v]')) {
       const r = li.dataset.r, v = +li.dataset.v;
       const have = s.r[r];
       const cls = v > cp[r] ? 'over' : have >= v ? 'ok' : 'short';
@@ -493,22 +542,26 @@
       const bar = li.querySelector('i');
       if (bar) bar.style.width = Math.min(100, (have / v) * 100) + '%';
     }
-    for (const b of document.querySelectorAll('#panel button[data-cost]')) b.disabled = !!b.dataset.blocked || !LQ.canAfford(s, JSON.parse(b.dataset.cost));
+    for (const b of document.querySelectorAll('#panel button[data-cost]')) {
+      const can = !b.dataset.blocked && LQ.canAfford(s, JSON.parse(b.dataset.cost));
+      if (b.disabled === can) { b.disabled = !can; const it = b.closest('.item'); if (it) it.classList.toggle('can', can); }
+    }
+    updateGoalBar();
     for (const e of document.querySelectorAll('#panel [data-eta]')) { const r = eta(JSON.parse(e.dataset.eta)); if (e.textContent !== r.text) { e.textContent = r.text; e.className = 'eta' + (r.bad ? ' bad' : r.ok ? ' ok' : ''); } }
     for (const e of document.querySelectorAll('#panel [data-end]')) e.textContent = fmtTime(+e.dataset.end - s.played);
     if (tab === 'crew' && $('dr-count')) {
       $('dr-count').textContent = s.drones; $('dr-cap').textContent = info.caps.drone;
       const idle = LQ.idle(s);
-      $('dr-idle').textContent = (idle ? idle + ' idle' : 'All working') + (s.away ? ' · ' + s.away + ' away on teams' : '');
+      $('dr-idle').textContent = (idle ? idle + ' idle' : 'all working') + (s.away ? ' · ' + s.away + ' away' : '');
       $('dr-idle').className = 'idle' + (idle ? ' hot' : '');
       $('dr-boot').style.width = (s.drones >= info.caps.drone ? 0 : s.boot * 100) + '%';
       for (const j of LQ.JOBS) { const o = $('job-' + j.id); if (o) o.textContent = fmt(s.jobs[j.id] || 0); }
       if ($('pop-count')) {
         $('pop-count').textContent = fmt(s.pop);
         const ip = LQ.idlePop(s);
-        $('pop-idle').textContent = ip ? fmt(ip) + ' without a job' : 'Everyone has a job';
+        $('pop-idle').textContent = ip ? fmt(ip) + ' without a job' : 'everyone working';
         $('pop-idle').className = 'idle' + (ip ? ' hot' : '');
-        $('pop-line').textContent = `Homes for ${fmt(info.caps.house)} · morale ${Math.round(info.morale * 100)}% · ${LQ.SEASONS[s.season].name}, ${fmtTime(LQ.SEASON_LEN - s.seasonT)} left`;
+        $('pop-line').textContent = `homes for ${fmt(info.caps.house)} · morale ${Math.round(info.morale * 100)}% · ${LQ.SEASONS[s.season].name.toLowerCase()}, ${fmtTime(LQ.SEASON_LEN - s.seasonT)} left`;
       }
     }
     const idle = LQ.idle(s), ip = LQ.idlePop(s);
@@ -560,7 +613,7 @@
         await dialog({ title: (LQ.P[id] && LQ.P[id].deck ? r.name + ' restored' : r.name), body });
         if (r.nameWorld) await askName();
       }
-    } else if (d === 'build') { if (LQ.build(s, id)) sig = ''; }
+    } else if (d === 'build') { if (LQ.build(s, id)) { sig = ''; pop(btn, '+1'); } }
     else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; toast(LQ.T[id].name + ' learned'); } }
     else if (d === 'job') LQ.assign(s, id, +btn.dataset.n);
     else if (d === 'path') {

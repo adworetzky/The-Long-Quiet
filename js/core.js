@@ -239,7 +239,7 @@
       story: 'The core lights blue. The whole ship shudders, then settles, warm for the first time since the accident.' },
     { id: 'bridge', act: 1, deck: true, name: 'Bridge', req: (s) => done(s, 'reactor') && (has(s, 'starcharts') || 'Research Star charts first'), cost: { circuits: 300, data: 900, power: 700 }, unlocks: 'Command of the ship',
       story: 'The bridge screens flicker on, showing stars that match no chart. You are very far from anywhere.' },
-    { id: 'drive', act: 1, deck: true, name: 'Fold drive', req: (s) => done(s, 'bridge') && (has(s, 'fold') || 'Research Fold mathematics first'), cost: { alloy: 2500, circuits: 500, power: 2000, ice: 1000 }, bonus: { cap: { deut: 200 } }, unlocks: 'Act 2: the stars',
+    { id: 'drive', act: 1, deck: true, name: 'Fold drive', req: (s) => done(s, 'bridge') && (has(s, 'fold') || 'Research Fold mathematics first'), cost: { alloy: 2500, circuits: 500, power: 2000, ice: 1000 }, bonus: { cap: { deut: 200 } }, unlocks: 'The star map, probes and away teams',
       story: 'The drive folds space around the ship like paper. The Long Quiet can move again. Ward: "I can take us anywhere. I just don\'t know where anywhere is."' },
     // Act 2: modules and the world survey
     { id: 'sensor', act: 2, name: 'Sensor array', req: after('drive'), cost: { alloy: 1500, circuits: 200, power: 800 }, unlocks: 'Sensor masts, analysts, survey research',
@@ -259,7 +259,7 @@
     { id: 'surveySoil', act: 2, name: 'Survey: soil', req: (s) => (s.star.loc === 'home') || 'Fold to the new world first', cost: { survey: 1000, samples: 200 }, story: 'Thin, but alive. Earth crops will grow with help.' },
     { id: 'surveySeasons', act: 2, name: 'Survey: seasons', req: (s) => (s.star.loc === 'home') || 'Fold to the new world first', cost: { survey: 1200 }, story: 'A tilted axis. Real seasons, and a hard winter.' },
     { id: 'surveyLife', act: 2, name: 'Survey: life', req: (s) => (s.star.loc === 'home') || 'Fold to the new world first', cost: { survey: 1500, samples: 400 }, story: 'Low mats of something plant-like cover the valleys, turning slowly to follow the light. Nothing dangerous. Something to share the world with.', name_world: true },
-    { id: 'lander', act: 2, name: 'Lander bay', req: (s) => (done(s, 'hangar2') && has(s, 'landerTech') && ['surveyAir', 'surveyWater', 'surveySoil', 'surveySeasons', 'surveyLife'].every((x) => done(s, x))) || 'Needs the shuttle hangar, Lander design and all five surveys', cost: { metal: 6000, circuits: 2500, exotics: 50, deut: 1500 }, unlocks: 'Act 3: the colony',
+    { id: 'lander', act: 2, name: 'Lander bay', req: (s) => (done(s, 'hangar2') && has(s, 'landerTech') && ['surveyAir', 'surveyWater', 'surveySoil', 'surveySeasons', 'surveyLife'].every((x) => done(s, x))) || 'Needs the shuttle hangar, Lander design and all five surveys', cost: { metal: 6000, circuits: 2500, exotics: 50, deut: 1500 }, unlocks: 'The landing',
       story: 'Ward, quietly: "M-0. Who should wake first?"' },
     // Act 3: the colony
     { id: 'landing', act: 3, name: 'First landing', req: (s) => (done(s, 'lander') && !!s.worldName) || 'Build the lander bay first', cost: { deut: 1500, power: 5000, alloy: 5000 }, unlocks: 'The colony map, shelters, domes and more',
