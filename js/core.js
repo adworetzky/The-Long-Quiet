@@ -477,7 +477,11 @@
     { id: 'medbay', name: 'Medbay', req: (s) => done(s, 'genelab') || done(s, 'landing'), cost: { alloy: 3000, circuits: 500 }, mult: { med: 0.5 }, text: 'Medicine +50%, waking waves cost 20% less medicine.' },
     { id: 'agrilab', name: 'Agri-lab', req: (s) => done(s, 'landing'), cost: { alloy: 3000, samples: 200 }, mult: { food: 0.4 }, text: 'Food +40%.' },
     { id: 'mill', name: 'Orbital mill', req: (s) => done(s, 'landing'), cost: { alloy: 4000, metal: 500 }, mult: { timber: 0.5, stone: 0.5 }, text: 'Timber and stone +50%.' },
-    { id: 'beaconlink', name: 'Ward relay', req: (s) => done(s, 'landing'), cost: { circuits: 2000 }, mult: { know: 0.5 }, text: 'Knowledge +50%.' }
+    { id: 'beaconlink', name: 'Ward relay', req: (s) => done(s, 'landing'), cost: { circuits: 2000 }, mult: { know: 0.5 }, text: 'Knowledge +50%.' },
+    { id: 'override', name: 'Manual override', req: (s) => done(s, 'foundry'), cost: { alloy: 200 }, text: 'Salvage taps are worth 10 times as much, and each tap also gives data. For hands-on play.' },
+    { id: 'nightcore', name: 'Night-shift core', req: (s) => done(s, 'reactor'), cost: { alloy: 600, circuits: 80 }, text: 'While you are away, everything makes 60% more. For playing in short visits.' },
+    { id: 'bus', name: 'Lattice bus', req: (s) => done(s, 'fab'), cost: { alloy: 800, circuits: 150 }, text: 'All production +6% for each module installed, this one included. For a full loadout.' },
+    { id: 'commune', name: 'Drone commune', req: (s) => done(s, 'hangar') && done(s, 'foundry'), cost: { alloy: 400 }, text: 'Each idle drone adds 1% to all production. For running with fewer jobs.' }
   ];
   const MOD = Object.fromEntries(MODULES.map((x) => [x.id, x]));
   function slots(s) {
@@ -523,7 +527,10 @@
       { id: 'gentlewake', name: 'Careful waking', text: 'Waking a wave costs 30% less medicine.' }] },
     { cat: 'Learning', opts: [
       { id: 'apprentice', name: 'Apprenticeships', text: 'Knowledge +30%, timber and stone +10%.' },
-      { id: 'freehours', name: 'Free hours', text: 'Morale +10%, knowledge +10%.' }] }
+      { id: 'freehours', name: 'Free hours', text: 'Morale +10%, knowledge +10%.' }] },
+    { cat: 'Signals', opts: [
+      { id: 'listening', name: 'Always listening', text: 'Signals come twice as often.' },
+      { id: 'steadyhands', name: 'Steady hands', text: 'No random signals at all (season days still come). All production +8%.' }] }
   ];
   const LAW = {}; for (const c of LAWS) for (const o of c.opts) LAW[o.id] = Object.assign({ cat: c.cat }, o);
   const hasLaw = (s, id) => !!s.laws && Object.values(s.laws).includes(id);
@@ -649,13 +656,31 @@
     { id: 'vote2', chain: 'vote', when: (s) => flag(s, 'voteA') && !flag(s, 'voteEnd') && s.pop >= 2000, title: 'The count', text: 'It is close. Ward is asked to read the result.',
       opts: [{ label: 'Odile wins', flag: 'voteEnd', flag2: 'voteFarm', log: 'council', text: 'For the rest of this run, food +12% and morale +3%.' }, { label: 'Pell wins', flag: 'voteEnd', flag2: 'voteSchool', log: 'council', text: 'For the rest of this run, knowledge +20%.' }] }
   );
+  // season days: one for each season of the colony year, offered as each season begins
+  const SL = 480;
+  EVENTS.push(
+    { id: 'season0', season: 0, when: () => false, title: 'Planting day', text: 'The ground has thawed. Everyone wants a say in what goes in first.',
+      opts: [{ label: 'Plant grain', buff: { mult: { food: 0.3 }, dur: SL, name: 'Spring grain' }, text: 'Food +30% this spring.' }, { label: 'Plant flowers too', buff: { mult: { food: 0.1, morale: 0.1 }, dur: SL, name: 'Spring flowers' }, text: 'Food +10% and morale +10% this spring.' }] },
+    { id: 'season1', season: 1, when: () => false, title: 'The long days', text: 'Summer light lasts until late. The crews could work longer, or the town could rest by the river.',
+      opts: [{ label: 'Work the long light', buff: { mult: { timber: 0.35, stone: 0.35 }, dur: SL, name: 'Long light' }, text: 'Timber and stone +35% this summer.' }, { label: 'Swim and rest', buff: { mult: { morale: 0.15 }, dur: SL, name: 'River days' }, text: 'Morale +15% this summer.' }] },
+    { id: 'season2', season: 2, when: () => false, title: 'Harvest festival', text: 'The fields are full. The colony can store it all, or hold its first proper feast.',
+      opts: [{ label: 'Fill the stores', gain: { food: 'cap25' }, text: 'A quarter of the food store, filled at once.' }, { label: 'Hold the feast', buff: { mult: { morale: 0.2, know: 0.1 }, dur: SL, name: 'Harvest feast' }, text: 'Morale +20% and knowledge +10% this autumn.' }] },
+    { id: 'season3', season: 3, when: () => false, title: 'The long night', text: 'Winter is here. Fields lie under frost and everyone is indoors.',
+      opts: [{ label: 'Light the great hearth', cost: { timber: 'cap10' }, buff: { mult: { morale: 0.15, med: 0.2 }, dur: SL, name: 'Great hearth' }, text: 'Morale +15% and medicine +20% this winter.' }, { label: 'Tell stories by the fire', buff: { mult: { know: 0.3 }, dur: SL, name: 'Fireside stories' }, text: 'Knowledge +30% this winter.' }] }
+  );
   EVENTS.find((e) => e.id === 'whale').opts[0].flag = 'whaleA';
   const EVT = Object.fromEntries(EVENTS.map((x) => [x.id, x]));
-  function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (s.legacy.perks.ears ? 0.7 : 1) * (240 + Math.random() * 300); }
+  function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (hasLaw(s, 'listening') ? 0.5 : 1) * (s.legacy.perks.ears ? 0.7 : 1) * (240 + Math.random() * 300); }
   // call from the live page only, not during catch-up
   function maybeEvent(s) {
     if (s.event && s.played > s.event.until) s.event = null;
     if (s.event) return null;
+    if (done(s, 'landing') && s.pop > 0 && s.seasonEvt !== s.season) {
+      s.seasonEvt = s.season;
+      const se = EVENTS.find((x) => x.season === s.season);
+      if (se) { s.event = { id: se.id, until: s.played + Math.max(120, SL - (s.seasonT || 0)) }; return se; }
+    }
+    if (hasLaw(s, 'steadyhands')) return null;
     if (!s.nextEvent) { s.nextEvent = s.played + eventInterval(s); return null; }
     if (s.played < s.nextEvent) return null;
     const pool = EVENTS.filter((e) => e.when(s) && e.id !== s.lastEvent);
@@ -771,7 +796,7 @@
       codex: codex || {},
       mods: [], modSwaps: 0, laws: {}, lawT: -1e9, traits: [], traitOffer: null,
       event: null, nextEvent: 0, lastEvent: null, buffs: [], flags: {},
-      challenge: null, chalDone: 0,
+      challenge: null, chalDone: 0, seasonEvt: null,
       biome: BIOMES[Math.floor(Math.random() * BIOMES.length)].id,
       stats: { made: {}, events: 0, folds: 0, teams: 0 }
     };
@@ -821,6 +846,10 @@
     let all = 1 + 0.0025 * (s.legacy.earned || 0) + 0.001 * (s.legacy.pastEarned || 0) + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + (chorusLv(s, 'chorusWorlds') ? 0.2 : 0.1) * (s.legacy.worlds || []).length + (b.all || 0);
     if (has(s, 'applied')) all += 0.01 * techCount(s);
     if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
+    if (hasMod(s, 'bus')) all += 0.06 * (s.mods || []).length;
+    if (hasMod(s, 'commune')) all += 0.01 * idle(s);
+    if (hasLaw(s, 'steadyhands')) all += 0.08;
+    if (s._away && hasMod(s, 'nightcore')) all *= 1.6;
     all *= Math.pow(1.5, chorusLv(s, 'harmony'));
     return { b, all: Math.max(0.1, all) };
   }
@@ -983,8 +1012,12 @@
   }
 
   // ---------------------------------------------------------------- actions
-  function tapValue(s) { return (1 + (s.legacy.perks.cutter || 0)) * mul(mults(s), 'salvage'); }
-  function tap(s) { s.r.scrap = Math.min(caps(s).res.scrap, s.r.scrap + tapValue(s)); s.taps++; }
+  function tapValue(s) { return (1 + (s.legacy.perks.cutter || 0)) * mul(mults(s), 'salvage') * (hasMod(s, 'override') ? 10 : 1); }
+  function tap(s) {
+    const cp = caps(s).res, v = tapValue(s);
+    s.r.scrap = Math.min(cp.scrap, s.r.scrap + v); s.taps++;
+    if (hasMod(s, 'override') && done(s, 'archive')) s.r.data = Math.min(cp.data, s.r.data + v * 0.05);
+  }
 
   function build(s, id) {
     const b = B[id];
@@ -1375,7 +1408,8 @@
     const steps = Math.min(20000, Math.ceil(seconds));
     const dt = seconds / steps;
     const events = [];
-    for (let i = 0; i < steps; i++) events.push(...tick(s, dt).events);
+    s._away = 1;
+    try { for (let i = 0; i < steps; i++) events.push(...tick(s, dt).events); } finally { delete s._away; }
     const gain = {};
     for (const r of RES) gain[r] = s.r[r] - before[r];
     return { seconds, gain, drones: s.drones - d0, events };

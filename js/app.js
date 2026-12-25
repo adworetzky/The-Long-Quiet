@@ -373,7 +373,7 @@
   function eventCard() {
     if (!s.event) return '';
     const e = LQ.EVT[s.event.id]; if (!e) return '';
-    return item({ cls: 'feat hotb', title: esc(e.title), tag: e.chain ? 'Story signal' : 'Signal', attr: 'data-row="event"',
+    return item({ cls: 'feat hotb', title: esc(e.title), tag: e.season != null ? LQ.SEASONS[e.season].name : e.chain ? 'Story signal' : 'Signal', attr: 'data-row="event"',
       wide: `<p class="wide">${esc(e.text)} <span class="mini">Fades in <span data-end="${s.event.until}"></span>.</span></p><div class="opts">`
         + e.opts.map((o, i) => { const c = LQ.eventCost(s, o), g = LQ.eventGain(s, o);
           return `<div class="opt"><b>${esc(o.label)}</b><span>${esc(o.text)}${Object.keys(g).length ? ' (' + gainText(g) + ')' : ''}</span>${Object.keys(c).length ? costHTML(c) : ''}<button class="act" data-do="event" data-n="${i}" ${Object.keys(c).length ? `data-cost='${costAttr(c)}'` : ''}>${esc(o.label)}</button></div>`; }).join('') + '</div>' });
@@ -1020,7 +1020,7 @@
     { id: 'mods', when: () => LQ.slots(s) > 0, title: 'A module slot opens', body: 'The restored foundry can mount a hull module. Modules are big, specific boosts, and there are far more modules than slots, so your loadout shapes how this run plays. Find them at the top of Build.' },
     { id: 'signal', when: () => !!s.event, title: 'A signal', body: 'Now and then something happens out here. Signals wait in Goals for about ten minutes, and each one asks you to choose.' },
     { id: 'refine', when: () => LQ.TECH.some((t) => t.repeat && LQ.unlockedTech(s, t)), title: 'Refinement', body: 'Refinement research never runs out. Each level makes everything 4% faster and costs more than the last.' },
-    { id: 'laws', when: () => LQ.has(s, 'laws'), title: 'Laws for the colony', body: 'You can now pass one law in each area: work, food, growth and learning. Each law has a cost as well as a benefit, and laws can only change every five minutes. Find them in Crew.' }
+    { id: 'laws', when: () => LQ.has(s, 'laws'), title: 'Laws for the colony', body: 'You can now pass one law in each area: work, food, growth, learning and signals. Each law has a cost as well as a benefit, and laws can only change every five minutes. Find them in Crew.' }
   ];
   function intros() {
     s.intro = s.intro || {};
