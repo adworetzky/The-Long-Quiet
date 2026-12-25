@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let resBr = 'all', seenTech = null, buyN = 1, resMode = 'list', selTech = null;
+  let logSec = 'story', resBr = 'all', seenTech = null, buyN = 1, resMode = 'list', selTech = null;
   let s = null, view = 'ship', tab = 'goals', last = Date.now(), info = null, sig = '', picSig = '', lastSave = 0, seenDrones = 0, autoView = true;
 
   // ---------------------------------------------------------------- numbers
@@ -345,6 +345,13 @@
       wide: '<p class="wide">Every derelict is different. Pick the condition this ship starts in. It lasts the whole run.</p><div class="opts">'
         + s.traitOffer.map((id) => { const t = LQ.TRAIT[id]; return `<div class="opt"><b>${esc(t.name)}</b><span>${esc(t.text)}</span>${btn('trait', id, 'Choose')}</div>`; }).join('') + '</div>' });
   }
+  function chalCard() {
+    if (!s.legacy.runs || s.challenge || s.chalDone || s.traitOffer) return '';
+    return item({ cls: 'feat', title: 'Take on a challenge?', tag: 'Optional',
+      wide: '<p class="wide">A harder run pays more legacy when you launch the seed ark. You can only choose now, at the start.</p><div class="opts">'
+        + LQ.CHALLENGES.map((c) => `<div class="opt"><b>${esc(c.name)}</b><span>${esc(c.text)}</span>${btn('chal', c.id, 'Accept')}</div>`).join('')
+        + `<div class="opt"><b>No challenge</b><span>Play this run as normal.</span>${btn('chal', '', 'Skip')}</div></div>` });
+  }
   function eventCard() {
     if (!s.event) return '';
     const e = LQ.EVT[s.event.id]; if (!e) return '';
@@ -363,7 +370,7 @@
     const all = LQ.PROJ.filter((p) => !p.auto);
     const nDone = all.filter((p) => s.proj[p.id]).length;
     let h = `<div class="acthead"><h2>${actNames[a]}</h2><div class="meter"><i style="width:${(nDone / all.length) * 100}%"></i></div><span>Journey ${Math.floor((nDone / all.length) * 100)}%${s.legacy.runs ? ` · run ${s.legacy.runs + 1}` : ''}</span></div>`;
-    h += traitCard() + eventCard() + buffLine();
+    h += traitCard() + chalCard() + eventCard() + buffLine();
     if (!s.proj.bay) h += '<p class="hint">Tap Salvage to gather scrap. Ten scrap wakes the maintenance bay, which lets you build machines that salvage for you.</p>';
     if (s.proj.archive && !s.path) h += pathItems(false);
     else if (s.path && s.legacy.perks.twin && !s.path2) h += pathItems(true);
@@ -383,6 +390,7 @@
     if (doneP.length) h += `<p class="mini">Done: ${doneP.map((p) => esc(p.name)).join(', ')}.</p>`;
     if (a === 1) h += '<p class="mini">Somewhere aft, 4,096 people are asleep and waiting. The ship has to fly again before they can go anywhere.</p>';
     if (a === 2) h += '<p class="mini">Somewhere out here is a world that can hold them.</p>';
+    if (s.challenge) h += `<p class="mini">Challenge: ${esc(LQ.CHAL[s.challenge].name)}. ${esc(LQ.CHAL[s.challenge].text)}</p>`;
     if (s.proj.landing && LQ.BIO[s.biome]) h += `<p class="mini">${esc(s.worldName || 'This world')} is ${esc(LQ.BIO[s.biome].name)}. ${esc(LQ.BIO[s.biome].text)}</p>`;
     return h;
   }
@@ -612,29 +620,53 @@
   }
 
   function panelLog() {
-    let h = '';
-    const found = Object.keys(s.codex).filter((k) => LQ.LOGS[k]);
-    h += sec('Story logs', `${found.length} of ${Object.keys(LQ.LOGS).length} found`);
-    h += found.length ? '<div class="codex">' + found.map((k) => { const l = LQ.LOGS[k]; return `<details><summary>${esc(l.title)}</summary>${logHTML(l)}</details>`; }).join('') + '</div>' : '<p class="empty">None yet. They turn up as you restore the ship.</p>';
-    const nd = LQ.deedCount(s);
-    h += sec('Milestones', `${nd} of ${LQ.DEEDS.length} · all production +${nd}%`) + '<p class="hint">Milestones last forever, across every run. Each adds 1% to everything.</p><div class="deeds">'
-      + LQ.DEEDS.map((d) => { const got = s.legacy.deeds && s.legacy.deeds[d.id]; const v = Math.min(d.goal, d.at(s));
-        return `<div class="${got ? 'got' : ''}" title="${esc(d.text)}"><b>${esc(d.name)}</b><span>${got ? 'Done' : esc(d.text)}</span>${got ? '' : `<i style="width:${(v / d.goal) * 100}%"></i>`}</div>`; }).join('') + '</div>';
     const lg = s.legacy;
-    h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 5}%)` : ''}. Launch a seed ark once the colony builds the ark foundry. This run would earn ${LQ.legacyEarned(s)}.</p>`;
-    h += '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1;
-      return item({ title: esc(p.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(p.text), btn: lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= p.cost ? '' : 'disabled data-blocked="1"'}>${p.cost} legacy</button>` : '' }); }).join('') + '</div>';
-    if ((lg.worlds || []).length) h += `<p class="mini">Worlds: ${lg.worlds.map((w) => `${esc(w.name)} (${fmt(w.pop)} people)`).join(', ')}.</p>`;
-    h += sec('Ship log') + '<ol class="log">' + s.log.slice().reverse().slice(0, 40).map((l) => `<li><time>${fmtTime(l.t || 0)}</time><p>${esc(l.text)}</p></li>`).join('') + '</ol>';
-    h += sec('Settings') + `<div class="setrow"><span>Big numbers</span><div class="chips">${[['short', '1.2M'], ['sci', '1.2e6']].map(([k, l]) => `<button data-do="opt" data-id="notation" data-n="${k}" aria-pressed="${opt.notation === k}">${l}</button>`).join('')}</div></div>
-      <div class="setrow"><span>Sound</span><div class="chips">${[['0', 'Off'], ['1', 'On']].map(([k, l]) => `<button data-do="opt" data-id="sound" data-n="${k}" aria-pressed="${!!opt.sound === (k === '1')}">${l}</button>`).join('')}</div></div>
-      <div class="setrow"><span>Motion</span><div class="chips">${[['0', 'Full'], ['1', 'Reduced']].map(([k, l]) => `<button data-do="opt" data-id="calm" data-n="${k}" aria-pressed="${!!opt.calm === (k === '1')}">${l}</button>`).join('')}</div></div>`;
-    h += `<section class="settings">${sec('Save')}
-      <p class="hint">The game saves itself every few seconds in this browser. Copy the save code as a backup, or to move to another device.</p>
-      <div class="row"><button data-do="copysave">Copy save code</button><button data-do="showload">Load a save code</button></div>
-      <div id="loadbox" hidden><textarea id="savecode" rows="3" placeholder="Paste a save code"></textarea><button data-do="loadsave">Load it</button></div>
-      <div class="row"><button class="danger" data-do="reset">Start over</button></div>
-      <p class="hint">${(s.traits || []).length ? 'Ark condition: ' + s.traits.map((t) => esc(LQ.TRAIT[t].name)).join(', ') + ' · ' : ''}This run: ${fmtTime(s.played)} played · ${fmt(s.taps)} salvage taps${s.path ? ' · ' + esc(LQ.PATHS[s.path].name) + ' path' : ''}${s.path2 ? ' and ' + esc(LQ.PATHS[s.path2].name) : ''}</p></section>`;
+    const secs = [['story', 'Story'], ['deeds', 'Milestones'], ['legacy', 'Legacy'], ['stats', 'Stats'], ['settings', 'Settings']];
+    let h = '<div class="chips">' + secs.map(([k, l]) => `<button data-do="logsec" data-id="${k}" aria-pressed="${logSec === k}">${l}${k === 'legacy' && lg.points ? ' · ' + lg.points : ''}</button>`).join('') + '</div>';
+    if (logSec === 'story') {
+      const found = Object.keys(s.codex).filter((k) => LQ.LOGS[k]);
+      h += sec('Story logs', `${found.length} of ${Object.keys(LQ.LOGS).length} found`);
+      h += found.length ? '<div class="codex">' + found.map((k) => { const l = LQ.LOGS[k]; return `<details><summary>${esc(l.title)}</summary>${logHTML(l)}</details>`; }).join('') + '</div>' : '<p class="empty">None yet. They turn up as you restore the ship.</p>';
+      h += sec('Ship log') + '<ol class="log">' + s.log.slice().reverse().slice(0, 40).map((l) => `<li><time>${fmtTime(l.t || 0)}</time><p>${esc(l.text)}</p></li>`).join('') + '</ol>';
+    } else if (logSec === 'deeds') {
+      const nd = LQ.deedCount(s);
+      h += sec('Milestones', `${nd} of ${LQ.DEEDS.length} · all production +${nd}%`) + '<p class="hint">Milestones last forever, across every run. Each adds 1% to everything.</p><div class="deeds">'
+        + LQ.DEEDS.map((d) => { const got = lg.deeds && lg.deeds[d.id]; const v = Math.min(d.goal, d.at(s));
+          return `<div class="${got ? 'got' : ''}" title="${esc(d.text)}"><b>${esc(d.name)}</b><span>${got ? 'Done' : esc(d.text)}</span>${got ? '' : `<i style="width:${(v / d.goal) * 100}%"></i>`}</div>`; }).join('') + '</div>';
+    } else if (logSec === 'legacy') {
+      h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 5}%)` : ''}. Launch a seed ark once the colony builds the ark foundry. This run would earn ${LQ.legacyEarned(s)}${s.challenge ? ', including the challenge bonus' : ''}.</p>`;
+      h += '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1, pc = LQ.perkCost(s, p);
+        return item({ title: esc(p.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(p.text), btn: lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= pc ? '' : 'disabled data-blocked="1"'}>${pc} legacy</button>` : '' }); }).join('') + '</div>';
+    } else if (logSec === 'stats') {
+      const row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+      const made = Object.entries(s.stats.made || {}).filter(([r]) => LQ.RES_INFO[r]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const dirs = LQ.TECH.filter((t) => t.excl && s.tech[t.id]).map((t) => t.name);
+      h += sec('This run') + '<div class="stats">' + row('Time played', fmtTime(s.played)) + row('Salvage taps', fmt(s.taps))
+        + row('Machines built', fmt(Object.values(s.b).reduce((a, x) => a + x, 0))) + row('Ideas known', LQ.TECH.filter((t) => s.tech[t.id] && !t.repeat).length)
+        + row('Signals answered', s.stats.events || 0) + row('Folds', s.stats.folds || 0) + row('Away teams home', s.stats.teams || 0) + row('Colonists awake', fmt(s.pop)) + '</div>';
+      if (made.length) h += sec('Made this run') + '<div class="stats">' + made.map(([r, v]) => row(LQ.RES_INFO[r].name, fmt(v))).join('') + '</div>';
+      h += sec('How this run is set up') + '<div class="stats wide">'
+        + row('Path', s.path ? esc(LQ.PATHS[s.path].name) + (s.path2 ? ' and ' + esc(LQ.PATHS[s.path2].name) : '') : 'Not chosen yet')
+        + row('Ark condition', (s.traits || []).length ? s.traits.map((t) => esc(LQ.TRAIT[t].name)).join(', ') : 'None')
+        + row('Challenge', s.challenge ? esc(LQ.CHAL[s.challenge].name) : 'None')
+        + row('Directions', dirs.length ? esc(dirs.join(', ')) : 'None yet')
+        + row('Modules', (s.mods || []).length ? s.mods.map((m) => esc(LQ.MOD[m].name)).join(', ') : 'None')
+        + row('Laws', Object.values(s.laws || {}).length ? Object.values(s.laws).map((l) => esc(LQ.LAW[l].name)).join(', ') : 'None')
+        + (s.proj.landing ? row('World', esc(s.worldName || 'Unnamed') + ', ' + esc((LQ.BIO[s.biome] || {}).name || '')) : '') + '</div>';
+      const ws = lg.worlds || [];
+      h += sec('Worlds founded', ws.length ? `${fmt(lg.earned || 0)} legacy earned in all` : '');
+      h += ws.length ? '<div class="waiting">' + ws.map((w, i) => `<div><b>${i + 1}. ${esc(w.name)}</b><span>${[w.biome && LQ.BIO[w.biome] ? LQ.BIO[w.biome].name : '', w.path ? LQ.PATHS[w.path].name + ' path' : '', fmt(w.pop) + ' people', w.time ? fmtTime(w.time) : '', w.earned ? w.earned + ' legacy' : '', w.challenge ? LQ.CHAL[w.challenge].name : ''].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('') + '</div>'
+        + (lg.best ? `<p class="mini">Fastest seed ark: ${fmtTime(lg.best)}.</p>` : '') : '<p class="empty">Launch a seed ark to found your first world.</p>';
+    } else {
+      h += sec('Settings') + `<div class="setrow"><span>Big numbers</span><div class="chips">${[['short', '1.2M'], ['sci', '1.2e6']].map(([k, l]) => `<button data-do="opt" data-id="notation" data-n="${k}" aria-pressed="${opt.notation === k}">${l}</button>`).join('')}</div></div>
+        <div class="setrow"><span>Sound</span><div class="chips">${[['0', 'Off'], ['1', 'On']].map(([k, l]) => `<button data-do="opt" data-id="sound" data-n="${k}" aria-pressed="${!!opt.sound === (k === '1')}">${l}</button>`).join('')}</div></div>
+        <div class="setrow"><span>Motion</span><div class="chips">${[['0', 'Full'], ['1', 'Reduced']].map(([k, l]) => `<button data-do="opt" data-id="calm" data-n="${k}" aria-pressed="${!!opt.calm === (k === '1')}">${l}</button>`).join('')}</div></div>`;
+      h += `<section class="settings">${sec('Save')}
+        <p class="hint">The game saves itself every few seconds in this browser. Copy the save code as a backup, or to move to another device.</p>
+        <div class="row"><button data-do="copysave">Copy save code</button><button data-do="showload">Load a save code</button></div>
+        <div id="loadbox" hidden><textarea id="savecode" rows="3" placeholder="Paste a save code"></textarea><button data-do="loadsave">Load it</button></div>
+        <div class="row"><button class="danger" data-do="reset">Start over</button></div></section>`;
+    }
     return h;
   }
 
@@ -689,7 +721,7 @@
     const m = tab === 'missions' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, s.star.probes, s.drones - s.away, JSON.stringify(s.sites)] : [];
     return [tab, view, Object.keys(s.proj).length, JSON.stringify(s.b), Object.keys(s.tech).length, info.caps.drone, s.path, s.path2, s.wreck, s.worldName, s.legacy.points, s.pop > 0, s.wave,
       tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
-      (s.buffs || []).filter((x) => x.until > s.played).length, resBr, buyN, resMode, selTech, tab === 'research' ? Object.keys(s.tech).join() : '', opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
+      (s.buffs || []).filter((x) => x.until > s.played).length, logSec, resBr, buyN, s.challenge, s.chalDone, resMode, selTech, tab === 'research' ? Object.keys(s.tech).join() : '', opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
   }
 
   function render() {
@@ -829,6 +861,8 @@
       if (k) { sig = ''; pop(btn, '+' + k); sfx('build'); }
     }
     else if (d === 'opt') { opt[id] = id === 'notation' ? btn.dataset.n : btn.dataset.n === '1'; saveOpt(); sig = ''; if (id === 'sound' && opt.sound) sfx('research'); }
+    else if (d === 'logsec') { logSec = id; sig = ''; $('panel').scrollTop = 0; }
+    else if (d === 'chal') { if (LQ.chooseChallenge(s, id || null)) { sig = ''; save(); toast(id ? LQ.CHAL[id].name + ' accepted' : 'No challenge this run'); } }
     else if (d === 'resmode') { resMode = id; sig = ''; }
     else if (d === 'buyn') { buyN = +btn.dataset.n; sig = ''; }
     else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; sfx('research'); toast(LQ.T[id].name + ' learned'); } }
@@ -869,7 +903,7 @@
       const code = btoa(unescape(encodeURIComponent(JSON.stringify(s))));
       try { await navigator.clipboard.writeText(code); toast('Save code copied'); }
       catch (e) { $('loadbox').hidden = false; $('savecode').value = code; $('savecode').select(); toast('Copy the code from the box'); }
-    } else if (d === 'showload') { $('loadbox').hidden = false; $('savecode').value = ''; $('savecode').focus(); }
+    } else if (d === 'showload') { if (!$('loadbox')) { logSec = 'settings'; sig = ''; render(); } $('loadbox').hidden = false; $('savecode').value = ''; $('savecode').focus(); }
     else if (d === 'loadsave') {
       try {
         const o = fresh(JSON.parse(decodeURIComponent(escape(atob($('savecode').value.trim())))));

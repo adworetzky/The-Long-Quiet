@@ -374,8 +374,32 @@
     { id: 'twin', name: 'Twin paths', cost: 60, text: 'Walk two paths at once in every run.' },
     { id: 'wider', name: 'Wider choice', cost: 20, text: 'Choose your ark condition from four instead of three.' },
     { id: 'hardpoint', name: 'Spare hardpoint', cost: 35, text: 'One extra hull module slot in every run.' },
-    { id: 'archive2', name: 'Ward remembers', cost: 45, text: 'Start every run with 3 levels of Refinement.' }
+    { id: 'archive2', name: 'Ward remembers', cost: 45, text: 'Start every run with 3 levels of Refinement.' },
+    { id: 'bigbay', name: 'Bigger cradles', cost: 20, text: '+2 drone berths in every run.' },
+    { id: 'ears', name: 'Keen ears', cost: 15, text: 'Signals come 30% more often and wait twice as long.' },
+    { id: 'rethink', name: 'Second thoughts', cost: 30, text: 'Switching a research direction costs the normal price, not double.' },
+    { id: 'wakers', name: 'Practiced wakers', cost: 35, text: 'Waking each wave of sleepers costs 20% less.' },
+    { id: 'pick2', name: 'Two conditions', cost: 60, text: 'Each run starts with two ark conditions instead of one.' },
+    { id: 'tools', name: 'Ancestral tools', cost: 25, max: 10, grow: 1.5, text: 'All production +5% per level. Each level costs more.' }
   ];
+  const perkCost = (s, p) => Math.ceil(p.cost * Math.pow(p.grow || 1, s.legacy.perks[p.id] || 0));
+
+  // optional challenges: harder runs that pay more legacy
+  const CHALLENGES = [
+    { id: 'skeleton', name: 'Skeleton crew', bonus: 0.6, text: 'Never more than 20 drones. Legacy +60%.' },
+    { id: 'dim', name: 'Dim reactor', bonus: 0.4, text: 'All power output -35%. Legacy +40%.' },
+    { id: 'bare', name: 'Bare hull', bonus: 0.4, text: 'No hull modules this run. Legacy +40%.' },
+    { id: 'lost', name: 'Lost archive', bonus: 0.5, text: 'Research costs double. Legacy +50%.' }
+  ];
+  const CHAL = Object.fromEntries(CHALLENGES.map((x) => [x.id, x]));
+  const inChal = (s, id) => s.challenge === id;
+  function chooseChallenge(s, id) {
+    if (s.challenge || s.chalDone || !s.legacy.runs) return false;
+    if (id && !CHAL[id]) return false;
+    s.chalDone = 1;
+    if (id) { s.challenge = id; s.mods = id === 'bare' ? [] : s.mods; addLog(s, 'Challenge taken: ' + CHAL[id].name + '. ' + CHAL[id].text); }
+    return true;
+  }
 
   // ---------------------------------------------------------------- hull modules (loadout)
   // Slots are few, modules are many: what you install shapes the run.
@@ -405,7 +429,7 @@
     for (const id of ['rails', 'hull2', 'docks', 'quillRig']) if (has(s, id)) n++;
     if (hasTrait(s, 'scrapyard')) n++;
     n += s.legacy.perks.hardpoint || 0;
-    return n;
+    return inChal(s, 'bare') ? 0 : n;
   }
   const hasMod = (s, id) => (s.mods || []).includes(id);
   function modCost(s, m) {
@@ -485,6 +509,7 @@
   function chooseTrait(s, id) {
     if (!s.traitOffer || !s.traitOffer.includes(id)) return false;
     s.traits = (s.traits || []).concat([id]); s.traitOffer = null;
+    if (s.legacy.perks.pick2 && s.traits.length < 2) { offerTraits(s); s.traitOffer = s.traitOffer.filter((x) => !s.traits.includes(x)); if (!s.traitOffer.length) s.traitOffer = null; }
     if (id === 'ghostcrew') s.drones += 3;
     if (id === 'oldcharts') SYSTEMS.filter((x) => x.ring === 1).forEach((x) => { s.star.known[x.id] = 1; });
     addLog(s, 'Ark condition: ' + TRAIT[id].name + '. ' + TRAIT[id].text);
@@ -552,7 +577,7 @@
   );
   EVENTS.find((e) => e.id === 'whale').opts[0].flag = 'whaleA';
   const EVT = Object.fromEntries(EVENTS.map((x) => [x.id, x]));
-  function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (240 + Math.random() * 300); }
+  function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (s.legacy.perks.ears ? 0.7 : 1) * (240 + Math.random() * 300); }
   // call from the live page only, not during catch-up
   function maybeEvent(s) {
     if (s.event && s.played > s.event.until) s.event = null;
@@ -565,7 +590,7 @@
     const chained = pool.filter((x) => x.chain);
     const from = chained.length && Math.random() < 0.6 ? chained : pool;
     const e = from[Math.floor(Math.random() * from.length)];
-    s.event = { id: e.id, until: s.played + 600 }; s.lastEvent = e.id;
+    s.event = { id: e.id, until: s.played + (s.legacy.perks.ears ? 1200 : 600) }; s.lastEvent = e.id;
     return e;
   }
   function resolveAmt(s, v, r) { return typeof v === 'string' && v.startsWith('cap') ? Math.floor(caps(s).res[r] * (+v.slice(3)) / 100) : v; }
@@ -637,6 +662,10 @@
     { id: 'logs10', name: 'Historian', text: 'Find 10 story logs.', at: (s) => Object.keys(s.codex).length, goal: 10 },
     { id: 'ark1', name: 'Seed ark', text: 'Launch a seed ark.', at: (s) => s.legacy.runs || 0, goal: 1 },
     { id: 'ark3', name: 'Fleet', text: 'Launch 3 seed arks.', at: (s) => s.legacy.runs || 0, goal: 3 },
+    { id: 'chal1', name: 'Hard road', text: 'Launch a seed ark under a challenge.', at: (s) => Object.keys(s.legacy.chals || {}).length, goal: 1 },
+    { id: 'chal4', name: 'Every hardship', text: 'Launch a seed ark under each of the four challenges.', at: (s) => Object.keys(s.legacy.chals || {}).length, goal: 4 },
+    { id: 'story3', name: 'Storyteller', text: 'See a story signal through to its end.', at: (s) => ['walkerEnd', 'whaleEnd', 'orchardEnd'].filter((f) => flag(s, f)).length, goal: 1 },
+    { id: 'biome5', name: 'Many worlds', text: 'Found worlds of 3 different kinds.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.biome).filter(Boolean)).size, goal: 3 },
     { id: 'paths3', name: 'Every road', text: 'Found a world on each of the three paths.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.path)).size, goal: 3 }
   ];
   function checkDeeds(s) {
@@ -664,6 +693,7 @@
       codex: codex || {},
       mods: [], modSwaps: 0, laws: {}, lawT: -1e9, traits: [], traitOffer: null,
       event: null, nextEvent: 0, lastEvent: null, buffs: [], flags: {},
+      challenge: null, chalDone: 0,
       biome: BIOMES[Math.floor(Math.random() * BIOMES.length)].id,
       stats: { made: {}, events: 0, folds: 0, teams: 0 }
     };
@@ -705,7 +735,7 @@
     if (done(s, 'landing') && BIO[s.biome]) addAll(BIO[s.biome].mult);
     if (flag(s, 'whaleSong')) add('sensor', 0.25);
     if (flag(s, 'orchardSeeds')) add('food', 0.15);
-    let all = 1 + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.05 * (s.legacy.worlds || []).length + (b.all || 0);
+    let all = 1 + 0.05 * (s.legacy.perks.tools || 0) + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.05 * (s.legacy.worlds || []).length + (b.all || 0);
     if (has(s, 'applied')) all += 0.01 * techCount(s);
     if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
     return { b, all: Math.max(0.1, all) };
@@ -718,6 +748,7 @@
     if (OUTPOSTS.has(def.id)) tags.add('outpost');
     for (const t of tags) if (t && m.b[t]) f *= Math.max(0, 1 + m.b[t]);
     if (def.kind === 'drone' && onPath(s, 'kin')) f *= 1.25;
+    if (inChal(s, 'dim') && def.prod && def.prod.power) f *= 0.65;
     if (def.group && s.b[def.id]) f *= Math.pow(BOOST, Math.min(4, Math.floor(s.b[def.id] / 25)));
     return f;
   }
@@ -749,6 +780,8 @@
     if (hasMod(s, 'dronefab')) drone += 2;
     if (hasTrait(s, 'bighangar')) drone += 4;
     if (hasTrait(s, 'richwreck') && drone > 0) drone -= 1;
+    drone += 2 * (s.legacy.perks.bigbay || 0);
+    if (inChal(s, 'skeleton')) drone = Math.min(drone, 20);
     let sf = 1;
     if (hasMod(s, 'cargobay')) sf *= 1.35;
     if (hasTrait(s, 'scrapyard')) sf *= 0.8;
@@ -799,6 +832,7 @@
       if (onPath(s, 'survey') && sci) v *= 0.75;
       if (has(s, 'theory') && sci) v *= 0.8;
       if (hasTrait(s, 'ghostcrew') && sci) v *= 1.15;
+      if (inChal(s, 'lost')) v *= 2;
       out[r] = Math.ceil(v);
     }
     return out;
@@ -820,6 +854,7 @@
     if (hasMod(s, 'medbay')) med *= 0.8;
     if (hasLaw(s, 'opendoors')) { food *= 0.7; power *= 0.7; }
     if (hasTrait(s, 'hardy')) food *= 1.2;
+    if (s.legacy.perks.wakers) { med *= 0.8; food *= 0.8; power *= 0.8; }
     return { medicine: Math.ceil(med), food: Math.ceil(food), power: Math.ceil(power) };
   }
 
@@ -890,7 +925,7 @@
     }
     return k;
   }
-  function switchCost(s, t) { if (has(s, 'bellNotes')) return {}; const c = techCost(s, t); const o = {}; for (const r in c) o[r] = c[r] * 2; return o; }
+  function switchCost(s, t) { if (has(s, 'bellNotes')) return {}; const c = techCost(s, t); const o = {}; const f = s.legacy.perks.rethink ? 1 : 2; for (const r in c) o[r] = c[r] * f; return o; }
   function research(s, id) {
     const t = T[id];
     if (!t || (s.tech[id] && !t.repeat) || !unlockedTech(s, t)) return false;
@@ -1078,6 +1113,7 @@
     n += Math.floor(s.pop / 100) * 2;
     n += PROJ.filter((p) => p.act === 3 && s.proj[p.id]).length * 5;
     if (s.proj.beacon) n += 50;
+    if (s.challenge && CHAL[s.challenge]) n = Math.floor(n * (1 + CHAL[s.challenge].bonus));
     return n;
   }
   function canLaunch(s) { return done(s, 'arkfoundry'); }
@@ -1086,7 +1122,9 @@
     const lg = JSON.parse(JSON.stringify(s.legacy));
     const earned = legacyEarned(s);
     lg.points += earned; lg.earned += earned; lg.runs = (lg.runs || 0) + 1;
-    lg.worlds = (lg.worlds || []).concat([{ name: s.worldName || 'Unnamed', pop: s.pop, path: s.path }]);
+    lg.worlds = (lg.worlds || []).concat([{ name: s.worldName || 'Unnamed', pop: s.pop, path: s.path, biome: s.biome, challenge: s.challenge || null, time: Math.round(s.played), earned }]);
+    if (s.challenge) { lg.chals = lg.chals || {}; lg.chals[s.challenge] = 1; }
+    lg.best = Math.min(lg.best || Infinity, Math.round(s.played));
     const n = newGame(now, lg, s.codex);
     addLog(n, 'The seed ark folds out of orbit with M-0 aboard. Behind it, ' + (s.worldName || 'the colony') + ' keeps the lights on. Ahead, another derelict drifts in the dark.');
     return { state: n, earned };
@@ -1094,8 +1132,9 @@
   function buyPerk(s, id) {
     const p = PERKS.find((x) => x.id === id); if (!p) return false;
     const lv = s.legacy.perks[id] || 0;
-    if (lv >= (p.max || 1) || s.legacy.points < p.cost) return false;
-    s.legacy.points -= p.cost; s.legacy.perks[id] = lv + 1;
+    const pc = perkCost(s, p);
+    if (lv >= (p.max || 1) || s.legacy.points < pc) return false;
+    s.legacy.points -= pc; s.legacy.perks[id] = lv + 1;
     if (id === 'oldfirm' || id === 'memory' || id === 'charted' || id === 'headstart') {
       // take effect now where it makes sense
       if (id === 'memory') { s.tech.sort = 1; s.tech.routing = 1; s.tech.compress = 1; }
@@ -1257,7 +1296,7 @@
     foldCost, canFold, fold, claimCost, claim, makeProbe, probeTime, canProbe, launchProbe, canSend, sendTeam, siteDur, visibleSites,
     legacyEarned, canLaunch, launch, buyPerk, tick, catchUp, resVisible, unlockedBuild, unlockedJob, unlockedTech, addLog,
     BIOMES, BIO, BRANCHES, EXCL, MODULES, MOD, LAWS, LAW, LAW_COOLDOWN, TRAITS, TRAIT, EVENTS, EVT, DEEDS,
-    prodMult, powerDraw, nextBoost, needsMet, exclTaken, switchCost, slots, hasMod, modCost, install, uninstall, hasLaw, setLaw, hasTrait,
+    perkCost, CHALLENGES, CHAL, chooseChallenge, prodMult, powerDraw, nextBoost, needsMet, exclTaken, switchCost, slots, hasMod, modCost, install, uninstall, hasLaw, setLaw, hasTrait,
     offerTraits, chooseTrait, maybeEvent, eventCost, eventGain, answerEvent, checkDeeds, deedCount, refineLevels, teamBoost, techCount
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LQ = api;
