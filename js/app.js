@@ -98,7 +98,7 @@
       pods += `<rect class="pod" x="${108 + col * 14.2}" y="${184 + row * 17}" width="9" height="12" rx="2" style="animation-delay:${((row * 9 + col) * 0.37) % 4}s"/>`;
     }
     let secs = '', labels = '';
-    for (const d of LQ.DECKS.concat([{ id: 'spine', name: 'Power spine' }])) {
+    for (const d of LQ.DECKS) {
       const c = SEC[d.id];
       if (d.id !== 'spine') secs += `<g class="sec" id="sec-${d.id}" data-deck="${d.id}">${c.svg}</g>`;
       const tx = c.side === 'l' ? 92 : 248;
@@ -119,10 +119,8 @@
     const next = LQ.nextDeck(s);
     for (const d of LQ.DECKS) {
       const st = s.proj[d.id] ? 'on' : next === d ? 'next' : 'off';
-      for (const el of [$('sec-' + d.id), $('lab-' + d.id)]) if (el && el.dataset.st !== st) { el.dataset.st = st; el.setAttribute('class', el.id.startsWith('sec') ? 'sec ' + st : 'lab ' + st); }
+      for (const el of [$('sec-' + d.id), $('lab-' + d.id)]) if (el && el.dataset.st !== st) { el.dataset.st = st; el.setAttribute('class', el.id.startsWith('sec') ? 'sec ' + (d.id === 'spine' ? 'spine ' : '') + st : 'lab ' + st); }
     }
-    const sp = s.proj.spine ? 'on' : s.proj.bay ? 'next' : 'off';
-    for (const el of [$('sec-spine'), $('lab-spine')]) if (el.dataset.st !== sp) { el.dataset.st = sp; el.setAttribute('class', el.id.startsWith('sec') ? 'sec spine ' + sp : 'lab ' + sp); }
     $('pods').setAttribute('class', s.proj.cryo ? 'on' : s.proj.life ? 'warm' : '');
     $('shieldring').setAttribute('class', 'shieldring' + (s.proj.shield ? ' on' : ''));
     const dr = $('drones').children;
@@ -169,7 +167,7 @@
   }
   function buildColony() {
     const cp = info.caps;
-    const cx = 170, cy = 165;
+    const cx = 170, cy = 170;
     let h = '<defs><pattern id="grid3" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" class="gridline"/></pattern></defs><rect width="340" height="330" fill="url(#grid3)"/>';
     const ring = (r, n, lit, shape, label) => {
       let o = `<circle class="ring" cx="${cx}" cy="${cy}" r="${r}"/>`;
@@ -181,10 +179,10 @@
       return o + `<text class="rlabel" x="${cx}" y="${cy - r + 4}" text-anchor="middle">${label}</text>`;
     };
     const svc = ['dome', 'sawmill', 'quarry', 'clinic', 'school', 'granary', 'turbine', 'geo', 'works'].reduce((a, id) => a + (s.b[id] || 0), 0);
-    h += ring(154, 14, Math.min(14, (s.b.commons || 0) + (s.proj.charter ? 4 : 0) + (s.proj.city ? 4 : 0) + (s.proj.memorial ? 1 : 0)), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})"/>`, 'Town');
-    h += ring(124, 20, Math.min(20, s.b.field || 0), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 6}" y="${y - 3}" width="12" height="6" transform="rotate(${a * 180 / Math.PI + 90} ${x} ${y})"/>`, 'Fields');
-    h += ring(92, 16, Math.min(16, svc), (x, y, a, c) => `<circle class="cel ${c}" cx="${x}" cy="${y}" r="5"/>`, 'Works');
-    h += ring(58, 14, Math.min(14, Math.ceil(cp.house / 60)), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1"/>`, 'Homes');
+    h += ring(142, 14, Math.min(14, (s.b.commons || 0) + (s.proj.charter ? 4 : 0) + (s.proj.city ? 4 : 0) + (s.proj.memorial ? 1 : 0)), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})"/>`, 'Town');
+    h += ring(114, 20, Math.min(20, s.b.field || 0), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 6}" y="${y - 3}" width="12" height="6" transform="rotate(${a * 180 / Math.PI + 90} ${x} ${y})"/>`, 'Fields');
+    h += ring(86, 16, Math.min(16, svc), (x, y, a, c) => `<circle class="cel ${c}" cx="${x}" cy="${y}" r="5"/>`, 'Works');
+    h += ring(56, 14, Math.min(14, Math.ceil(cp.house / 60)), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1"/>`, 'Homes');
     h += `<circle class="pad ${s.proj.landing ? 'lit' : ''}" cx="${cx}" cy="${cy}" r="18"/><text class="padh" x="${cx}" y="${cy + 5}" text-anchor="middle">H</text>`;
     h += `<text class="maptxt" x="6" y="16">${esc(s.worldName || 'The colony')}</text><text class="maptxt" x="334" y="16" text-anchor="end" id="ctop"></text>`;
     h += `<text class="maptxt" x="6" y="322" id="cbot"></text>`;
@@ -192,7 +190,7 @@
   }
   function updateColonyText() {
     const t = $('ctop'); if (!t) return;
-    t.textContent = `${LQ.SEASONS[s.season].name} · ${fmt(s.pop)} awake`;
+    t.textContent = `${LQ.SEASONS[s.season].name} · ${s.pop.toLocaleString('en-US')} awake`;
     $('cbot').textContent = `Morale ${Math.round(info.morale * 100)}%${s.starving ? ' · food is short' : ''}`;
   }
 
@@ -263,6 +261,7 @@
     const inAct = LQ.PROJ.filter((p) => p.act === a);
     const nDone = inAct.filter((p) => s.proj[p.id]).length;
     let h = `<div class="acthead"><h2>${actNames[a]}</h2><p>${nDone} of ${inAct.length} ${a === 1 ? 'decks restored' : 'goals done'}${s.legacy.runs ? ` · run ${s.legacy.runs + 1}` : ''}</p><div class="meter"><i style="width:${(nDone / inAct.length) * 100}%"></i></div></div>`;
+    if (!s.proj.bay) h += '<p class="hint">Tap Salvage to gather scrap. Ten scrap wakes the maintenance bay, and the bay lets you build machines that salvage for you.</p>';
     if (s.proj.archive && !s.path) h += pathCard(false);
     else if (s.path && s.legacy.perks.twin && !s.path2) h += pathCard(true);
     if (s.sites.wreck && !s.wreck) h += `<article class="card big"><p class="kicker">A choice</p><h3>The Lantern's wreck</h3>
@@ -383,7 +382,7 @@
           <button class="act" data-do="send" data-id="${site.id}" ${ok === true ? '' : 'disabled data-blocked="1"'}>${ok === true ? 'Send the team' : esc(ok)}</button></article>`;
       }
       h += '</div>';
-      if (out.length) h += '<ul class="flights">' + out.map((m) => `<li><b>${esc(LQ.SITE[m.site].name)}</b> at ${esc(LQ.sysName(s, LQ.SITE[m.site].sys))}<span data-end="${m.end}"></span></li>`).join('') + '</ul>';
+      if (out.length) h += '<ul class="flights">' + out.map((m) => `<li><p><b>${esc(LQ.SITE[m.site].name)}</b> at ${esc(LQ.sysName(s, LQ.SITE[m.site].sys))}</p><span data-end="${m.end}"></span></li>`).join('') + '</ul>';
     }
     // probes
     if (s.proj.probebay) {
@@ -450,7 +449,7 @@
       b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false');
     }
     $('views').hidden = !s.proj.drive;
-    for (const v of ['ship', 'stars', 'colony']) $('pic-' + v).hidden = v !== view;
+    for (const v of ['ship', 'stars', 'colony']) $('pic-' + v).toggleAttribute('hidden', v !== view);
     const ps = view === 'stars' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, LQ.foldRange(s), JSON.stringify(s.sites), s.worldName].join('|')
       : view === 'colony' ? [JSON.stringify(s.b), Object.keys(s.proj).length, info.caps.house, s.worldName].join('|') : '';
     if (view !== 'ship' && ps !== picSig) { picSig = ps; (view === 'stars' ? buildStars : buildColony)(); }
@@ -484,7 +483,7 @@
     bo.hidden = !warn; if (warn && bo.textContent !== warn) bo.textContent = warn;
 
     const a = LQ.act(s);
-    $('actline').textContent = a === 1 ? `Act 1 · ${LQ.DECKS.filter((d) => s.proj[d.id]).length} of ${LQ.DECKS.length} decks` : a === 2 ? 'Act 2 · the stars' : `Act 3 · ${fmt(s.pop)} of ${fmt(LQ.SLEEPERS)} awake`;
+    $('actline').textContent = a === 1 ? `Act 1 · ${LQ.DECKS.filter((d) => s.proj[d.id]).length} of ${LQ.DECKS.length} decks` : a === 2 ? 'Act 2 · the stars' : `Act 3 · ${s.pop.toLocaleString('en-US')} of ${LQ.SLEEPERS.toLocaleString('en-US')} awake`;
 
     for (const li of document.querySelectorAll('#panel .cost li')) {
       const r = li.dataset.r, v = +li.dataset.v;
@@ -596,7 +595,7 @@
       try {
         const o = fresh(JSON.parse(decodeURIComponent(escape(atob($('savecode').value.trim())))));
         if (!o) throw new Error('bad');
-        s = o; s.saved = Date.now(); seenDrones = s.drones; save(); sig = ''; picSig = ''; autoView = true; toast('Save loaded');
+        s = o; s.saved = Date.now(); seenDrones = s.drones; save(); sig = ''; picSig = ''; autoView = true; followAct(); toast('Save loaded');
       } catch (e) { toast('That code did not work'); }
     } else if (d === 'reset') {
       const r = await dialog({ title: 'Start over?', body: '<p>This wipes everything, including legacy and story logs, and starts a brand new game. There is no undo.</p>', buttons: [{ label: 'Cancel', value: false }, { label: 'Start over', value: true, primary: true }] });

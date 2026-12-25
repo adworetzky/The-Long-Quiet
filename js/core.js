@@ -134,6 +134,7 @@
     { id: 'turbine', name: 'Wind turbine', group: 'colony', req: (s) => done(s, 'landing'), cost: { alloy: 500, timber: 100 }, k: 1.12, prod: { power: 4 }, tag: 'cell', text: 'The valley is never still.' },
     { id: 'commons', name: 'Commons', group: 'colony', req: (s) => done(s, 'wave1'), cost: { timber: 800, stone: 800 }, k: 1.3, morale: 0.04, max: 10, text: 'A place to sit, talk and play music.' },
     { id: 'works', name: 'Ore works', group: 'colony', req: (s) => done(s, 'ward'), cost: { stone: 3000, timber: 2000 }, k: 1.15, prod: { alloy: 2.5, metal: 0.2 }, use: { stone: 1, power: 4 }, tag: 'smelt', text: 'Real industry on the ground, smelting the valley\'s ore.' },
+    { id: 'library', name: 'Library', group: 'colony', req: (s) => done(s, 'charter'), cost: { stone: 2000, timber: 2000 }, k: 1.15, prod: { knowledge: 0.3 }, cap: { knowledge: 3000 }, tag: 'know', text: 'Every book the ship carried, and new ones.' },
     { id: 'geo', name: 'Geothermal tap', group: 'colony', req: (s) => has(s, 'geothermal'), cost: { stone: 2000, circuits: 200 }, k: 1.15, prod: { power: 20 }, tag: 'cell', text: 'Heat from deep under the valley.' }
   ];
 
@@ -280,7 +281,7 @@
       story: 'In orbit, beside the Long Quiet, a new hull takes shape. Smaller, faster, and built to find others.' },
     { id: 'city', act: 3, name: 'The first city', req: (s) => (done(s, 'charter') && s.pop >= SLEEPERS) || 'Wake all 4,096 sleepers', cost: { stone: 40000, timber: 40000, knowledge: 20000 }, bonus: { morale: 0.1, mult: { food: 0.3, timber: 0.3, stone: 0.3, know: 0.3, med: 0.3 } }, unlocks: 'All colony work +30%',
       story: 'Every pod is empty now. The vault is silent, and the city is loud.' },
-    { id: 'beacon', act: 3, name: 'The Beacon Project', req: (s) => done(s, 'arkfoundry') || 'Needs the ark foundry', cost: { exotics: 400, circuits: 30000, knowledge: 40000, power: 100000 }, unlocks: '+50 legacy for this run',
+    { id: 'beacon', act: 3, name: 'The Beacon Project', req: (s) => done(s, 'arkfoundry') || 'Needs the ark foundry', cost: { exotics: 300, circuits: 15000, knowledge: 20000, power: 60000 }, unlocks: '+50 legacy for this run',
       story: 'The beacon fires once, a pulse that will take years to cross the Drift. Three weeks later, very faint, something answers.' }
   ];
   const P = Object.fromEntries(PROJ.map((x) => [x.id, x]));
@@ -320,7 +321,7 @@
 
   // ---------------------------------------------------------------- legacy (prestige) perks
   const PERKS = [
-    { id: 'headstart', name: 'Head start', cost: 10, text: 'Start each run with the maintenance bay and power spine restored and 300 scrap.' },
+    { id: 'headstart', name: 'Head start', cost: 10, text: 'Start each run with the maintenance bay and power spine restored, three salvage rigs, three fuel cells and a full scrap store.' },
     { id: 'cutter', name: 'Keen cutter', cost: 5, max: 5, text: 'Salvage taps give +100% per level.' },
     { id: 'oldfirm', name: 'Old firmware', cost: 15, text: 'Drones reboot twice as fast from the start.' },
     { id: 'memory', name: 'Deep memory', cost: 25, text: 'Start with Sorting protocols, Power routing and Compression known.' },
@@ -347,7 +348,7 @@
       codex: codex || {}
     };
     const pk = s.legacy.perks;
-    if (pk.headstart) { s.proj.bay = 1; s.proj.spine = 1; s.r.scrap = 100; s.headstart = 300; }
+    if (pk.headstart) { s.proj.bay = 1; s.proj.spine = 1; s.r.scrap = 100; s.b.rig = 3; s.b.cell = 3; }
     if (pk.memory) { s.tech.sort = 1; s.tech.routing = 1; s.tech.compress = 1; }
     if (pk.charted) SYSTEMS.filter((x) => x.ring === 1).forEach((x) => { s.star.known[x.id] = 1; });
     return s;
@@ -402,7 +403,7 @@
     if (has(s, 'kinship')) m += 0.2;
     if (s.wreck === 'memorial') m += 0.05;
     if (s.starving) m -= 0.5;
-    return Math.max(0.4, Math.min(1.8, m));
+    return Math.max(0.4, Math.min(1.5, m));
   }
 
   // ---------------------------------------------------------------- costs
@@ -752,7 +753,6 @@
       rates[r] = delta[r] / dt;
       s.r[r] = Math.min(cp.res[r], Math.max(0, s.r[r] + delta[r]));
     }
-    if (s.headstart) { s.r.scrap = Math.min(cp.res.scrap, s.r.scrap + s.headstart); s.headstart = 0; }
 
     // drones reboot
     if (s.drones < cp.drone && (pp > 0 || s.r.power > 0)) {

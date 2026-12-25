@@ -57,8 +57,8 @@ h1{font-size:34px;letter-spacing:.01em}
 .res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.res>div[hidden]{display:none}
 .res div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 9px 8px;position:relative;overflow:hidden}
 .res span{display:block;font-size:13px;color:var(--muted)}
-.res b{font:600 19px var(--hd);font-variant-numeric:tabular-nums}
-.res small{color:var(--muted);font-size:13px;margin-left:3px}
+.res b{font:600 18px var(--hd);font-variant-numeric:tabular-nums}
+.res small{color:var(--muted);font-size:12.5px;margin-left:3px;white-space:nowrap}
 .res em{display:block;font-style:normal;font-size:13px;color:var(--cyan);min-height:1.2em;font-variant-numeric:tabular-nums}
 .res em.neg{color:var(--hot)}
 .res i{position:absolute;left:0;bottom:0;height:2px;background:var(--cyan);opacity:.7}
@@ -117,9 +117,9 @@ main{margin-top:16px}
 .boot{flex:1 1 160px;font-size:13px;color:var(--muted)}
 .hint{color:var(--muted);font-size:14px;margin:8px 0}
 .jobs{display:grid;gap:8px}
-.job{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.job{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .job p{margin:2px 0 0;font-size:14px;color:var(--cyan)}.job .flav{color:var(--muted)}
-.stepper{display:flex;align-items:center;gap:4px;flex:none}
+.jt{flex:1 1 200px}.stepper{display:flex;align-items:center;gap:4px;flex:none;margin-left:auto}#tap[hidden]{display:none}
 .stepper button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font:600 22px var(--hd)}
 .stepper output{min-width:32px;text-align:center;font:600 20px var(--hd)}
 .sub{font-size:16px;margin:18px 0 8px;color:var(--muted)}
@@ -195,7 +195,7 @@ textarea{width:100%;font:14px/1.4 ui-monospace,monospace;background:var(--panel)
 .act.small{min-height:44px;font-size:14px;padding:0 12px}
 .probehead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:16px}
 .flights{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
-.flights li{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:6px 0;border-bottom:1px solid var(--line)}
+.flights li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px;padding:6px 0;border-bottom:1px solid var(--line)}.flights p{margin:0}
 .flights span{color:var(--cyan);font-variant-numeric:tabular-nums}
 .logq{margin:8px 0 0;padding:10px 12px;border-left:2px solid var(--cyan);background:var(--panel2);border-radius:0 10px 10px 0}
 .logq p{margin:0}.logq .who{font-size:13px;color:var(--cyan);margin-bottom:2px}
