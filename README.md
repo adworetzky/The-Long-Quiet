@@ -1,2 +1,2 @@
-# Kepler-1
+#The Long Quiet
 A space idle game 
