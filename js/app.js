@@ -10,7 +10,7 @@
   // ---------------------------------------------------------------- numbers
   // settings live apart from the save, so they survive a reset
   const SKEY = 'longquiet.settings';
-  const opt = Object.assign({ notation: 'short', sound: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) },
+  const opt = Object.assign({ notation: 'short', sound: false, pic: 'auto', calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) },
     (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
   const saveOpt = () => { try { localStorage.setItem(SKEY, JSON.stringify(opt)); } catch (e) { /* storage off */ } document.documentElement.classList.toggle('calm', !!opt.calm); };
   const SUF = ['', 'k', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
@@ -720,6 +720,7 @@
     } else {
       h += sec('Settings') + `<div class="setrow"><span>Big numbers</span><div class="chips">${[['short', '1.2M'], ['sci', '1.2e6']].map(([k, l]) => `<button data-do="opt" data-id="notation" data-n="${k}" aria-pressed="${opt.notation === k}">${l}</button>`).join('')}</div></div>
         <div class="setrow"><span>Sound</span><div class="chips">${[['0', 'Off'], ['1', 'On']].map(([k, l]) => `<button data-do="opt" data-id="sound" data-n="${k}" aria-pressed="${!!opt.sound === (k === '1')}">${l}</button>`).join('')}</div></div>
+        <div class="setrow"><span>Ship picture</span><div class="chips">${[['show', 'Show'], ['hide', 'Folded']].map(([k, l]) => `<button data-do="opt" data-id="pic" data-n="${k}" aria-pressed="${picFolded() === (k === 'hide')}">${l}</button>`).join('')}</div></div>
         <div class="setrow"><span>Motion</span><div class="chips">${[['0', 'Full'], ['1', 'Reduced']].map(([k, l]) => `<button data-do="opt" data-id="calm" data-n="${k}" aria-pressed="${!!opt.calm === (k === '1')}">${l}</button>`).join('')}</div></div>`;
       h += `<section class="settings">${sec('Save')}
         <p class="hint">The game saves itself every few seconds in this browser. Copy the save code as a backup, or to move to another device.</p>
@@ -774,6 +775,44 @@
     return v === 'goals' || v === 'log' || (v === 'build' && s.proj.bay) || (v === 'crew' && s.proj.hangar) || (v === 'research' && s.proj.archive) || (v === 'missions' && s.proj.drive);
   }
   function viewVisible(v) { return v === 'ship' || (v === 'stars' && s.proj.drive) || (v === 'colony' && s.proj.landing); }
+  // the big picture folds into a one-line strip. Auto: full picture for the first few minutes, then folded.
+  const picFolded = () => opt.pic === 'hide' || (opt.pic === 'auto' && !!s.proj.hangar);
+  let foldState = null;
+  function applyFold() {
+    const f = picFolded();
+    if (f === foldState) return;
+    foldState = f;
+    $('shipbox').hidden = f; $('strip').hidden = !f;
+    $('picfold').setAttribute('aria-expanded', String(!f)); $('picopen').setAttribute('aria-expanded', String(!f));
+    (f ? $('strip') : $('shipbox')).appendChild($('tap'));
+    stripSig = ''; picSig = '';
+  }
+  let stripSig = '';
+  function updateStrip() {
+    if (!foldState) return;
+    let segs = [], a = '', b = '';
+    if (view === 'ship') {
+      const next = LQ.nextDeck(s);
+      segs = LQ.DECKS.map((d) => s.proj[d.id] ? 'on' : next === d ? 'next' : '');
+      const nd = LQ.DECKS.filter((d) => s.proj[d.id]).length;
+      a = next ? 'Next: ' + next.name : 'Every deck restored';
+      b = `${nd} of ${LQ.DECKS.length} decks · ${s.drones} drone${s.drones === 1 ? '' : 's'}` + (LQ.slots(s) ? ` · modules ${(s.mods || []).length}/${LQ.slots(s)}` : '');
+    } else if (view === 'stars') {
+      segs = LQ.SYSTEMS.map((x) => s.star.claimed[x.id] ? 'on' : s.star.known[x.id] ? 'warm' : s.star.loc === x.id ? 'next' : '');
+      a = s.star.loc && LQ.SYS[s.star.loc] ? 'At ' + LQ.sysName(s, s.star.loc) : 'At the edge of the Drift';
+      b = [`${Object.keys(s.star.known).length} charted`, `${Object.keys(s.star.claimed).length} claimed`, s.star.flights.length ? s.star.flights.length + ' probe' + (s.star.flights.length > 1 ? 's' : '') + ' out' : '', s.star.missions.length ? s.star.missions.length + ' team' + (s.star.missions.length > 1 ? 's' : '') + ' away' : ''].filter(Boolean).join(' · ');
+    } else {
+      let woke = 0; segs = LQ.WAVES.map((n) => { woke += n; return s.pop >= woke ? 'on' : ''; });
+      const i = segs.indexOf(''); if (i >= 0) segs[i] = 'next';
+      a = `${s.worldName || 'The colony'} · ${s.pop.toLocaleString('en-US')} awake`;
+      b = `${LQ.SEASONS[s.season].name}, ${fmtTime(LQ.SEASON_LEN - s.seasonT)} left · morale ${Math.round(info.morale * 100)}%`;
+    }
+    const sg = segs.join(',');
+    if (sg !== stripSig) { stripSig = sg; $('strip-segs').innerHTML = segs.map((c) => `<i class="${c}"></i>`).join(''); }
+    if ($('strip-a').textContent !== a) $('strip-a').textContent = a;
+    if ($('strip-b').textContent !== b) $('strip-b').textContent = b;
+  }
+  function setPic(v) { opt.pic = v; saveOpt(); applyFold(); sig = ''; render(); }
   function setTab(v) { if (!tabVisible(v)) return; tab = v; sig = ''; render(); $('panel').scrollTop = 0; }
   function setView(v) { if (!viewVisible(v)) return; view = v; autoView = false; sig = ''; picSig = ''; render(); }
 
@@ -781,7 +820,7 @@
     const m = tab === 'missions' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, s.star.probes, s.drones - s.away, JSON.stringify(s.sites)] : [];
     return [tab, view, Object.keys(s.proj).length, JSON.stringify(s.b), Object.keys(s.tech).length, info.caps.drone, s.path, s.path2, s.wreck, s.worldName, s.legacy.points, s.pop > 0, s.wave,
       tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), JSON.stringify(s.legacy.chorus || {}), s.legacy.echoes, JSON.stringify(s.autoOff || {}), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
-      (s.buffs || []).filter((x) => x.until > s.played).length, logSec, resBr, buyN, s.challenge, s.chalDone, resMode, selTech, tab === 'research' ? Object.keys(s.tech).join() : '', opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
+      (s.buffs || []).filter((x) => x.until > s.played).length, logSec, resBr, buyN, s.challenge, s.chalDone, resMode, selTech, tab === 'research' ? Object.keys(s.tech).join() : '', opt.notation, opt.sound, opt.calm, opt.pic, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
   }
 
   function render() {
@@ -797,7 +836,8 @@
     for (const v of ['ship', 'stars', 'colony']) $('pic-' + v).toggleAttribute('hidden', v !== view);
     const ps = view === 'stars' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, LQ.foldRange(s), JSON.stringify(s.sites), s.worldName].join('|')
       : view === 'colony' ? [JSON.stringify(s.b), Object.keys(s.proj).length, info.caps.house, s.worldName, JSON.stringify(s.flags || {}), s.biome].join('|') : '';
-    if (view !== 'ship' && ps !== picSig) { picSig = ps; (view === 'stars' ? buildStars : buildColony)(); }
+    applyFold();
+    if (!foldState && view !== 'ship' && ps !== picSig) { picSig = ps; (view === 'stars' ? buildStars : buildColony)(); }
     const k = structure();
     if (k !== sig) {
       sig = k;
@@ -874,8 +914,8 @@
     const ready = s.traitOffer || s.event || LQ.PROJ.some((p) => LQ.projState(s, p) === 'open' && LQ.canAfford(s, LQ.projCost(s, p))) || (s.proj.archive && !s.path) || (s.sites.wreck && !s.wreck) || (s.proj.surveyLife && !s.worldName);
     setBadge('goals', ready ? '!' : '');
     setBadge('missions', s.star.missions.length || s.star.flights.length ? s.star.missions.length + s.star.flights.length : '');
-    if (view === 'ship') updateSchematic();
-    if (view === 'colony') updateColonyText();
+    if (foldState) updateStrip();
+    else { if (view === 'ship') updateSchematic(); if (view === 'colony') updateColonyText(); }
   }
   function setBadge(v, txt) {
     const b = document.querySelector(`#tabs [data-tab="${v}"] .badge`);
@@ -921,7 +961,7 @@
       const k = buyN === 1 ? (LQ.build(s, id) ? 1 : 0) : LQ.buildMany(s, id, buyN === 0 ? LQ.maxAfford(s, LQ.B[id]) : buyN);
       if (k) { sig = ''; pop(btn, '+' + k); sfx('build'); }
     }
-    else if (d === 'opt') { opt[id] = id === 'notation' ? btn.dataset.n : btn.dataset.n === '1'; saveOpt(); sig = ''; if (id === 'sound' && opt.sound) sfx('research'); }
+    else if (d === 'opt') { opt[id] = id === 'notation' || id === 'pic' ? btn.dataset.n : btn.dataset.n === '1'; if (id === 'pic') applyFold(); saveOpt(); sig = ''; if (id === 'sound' && opt.sound) sfx('research'); }
     else if (d === 'logsec') { logSec = id; sig = ''; $('panel').scrollTop = 0; }
     else if (d === 'chal') { if (LQ.chooseChallenge(s, id || null)) { sig = ''; save(); toast(id ? LQ.CHAL[id].name + ' accepted' : 'No challenge this run'); } }
     else if (d === 'zoom') { setZoom(mapZoom * +btn.dataset.n); return; }
@@ -1060,6 +1100,8 @@
       const sy = e.target.closest('#pic-stars [data-sys]');
       if (sy) { setTab('missions'); const row = document.querySelector(`[data-sysrow="${sy.dataset.sys}"]`); if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('ping'); setTimeout(() => row.classList.remove('ping'), 1400); } }
     });
+    $('picfold').addEventListener('click', () => setPic('hide'));
+    $('picopen').addEventListener('click', () => setPic('show'));
     $('tap').addEventListener('click', () => {
       LQ.tap(s); info = LQ.tick(s, 0.0001); update();
       const f = document.createElement('span'); f.className = 'float'; f.textContent = '+' + fmt(LQ.tapValue(s));

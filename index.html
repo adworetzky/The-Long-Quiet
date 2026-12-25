@@ -259,6 +259,16 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none !important;tra
 .zoom button{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);background:rgba(17,26,34,.92);color:var(--cyan);font:600 20px var(--hd);line-height:1}
 #tap.nudge{animation:nudge 1.6s ease-in-out infinite}@keyframes nudge{50%{box-shadow:0 0 0 7px rgba(134,227,242,.25),0 2px 10px rgba(0,0,0,.4)}}
 @media (prefers-reduced-motion:reduce){#tap.nudge{animation:none}}
+/* the picture can fold away into a one-line status strip */
+.picbtn{position:absolute;right:8px;top:8px;min-height:32px;padding:0 11px;border-radius:16px;border:1px solid var(--line);background:rgba(17,26,34,.88);color:var(--muted);font:600 12.5px var(--hd);z-index:2}
+.strip{display:flex;align-items:stretch;gap:6px}.strip[hidden]{display:none}
+.stripmain{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;row-gap:5px;align-items:center;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 10px;color:var(--ink)}
+.stripmain .segs{grid-column:1;grid-row:1;display:flex;gap:3px;height:6px}
+.stripmain .segs i{flex:1;border-radius:2px;background:var(--line)}.stripmain .segs i.on{background:var(--cyan)}.stripmain .segs i.next{background:var(--hot)}.stripmain .segs i.warm{background:rgba(134,227,242,.4)}
+.stripmain .stxt{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:1px;min-width:0;white-space:nowrap;overflow:hidden}
+.stripmain .stxt b{font:600 14px var(--hd);overflow:hidden;text-overflow:ellipsis}.stripmain .stxt span{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.stripmain .chev{grid-column:2;grid-row:1/3;color:var(--muted);font-size:14px}
+.strip #tap{position:static;flex:none;min-height:auto;box-shadow:none}
 </style>
 </head>
 <body>
@@ -271,11 +281,17 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none !important;tra
         <button data-view="colony" hidden>Colony</button>
       </nav>
     </div>
-    <div class="shipbox">
+    <div class="shipbox" id="shipbox">
       <svg id="pic-ship" class="pic" viewBox="0 0 340 330" role="img" aria-label="Blueprint of the ship. Restored decks glow, the next deck to restore pulses."></svg>
       <svg id="pic-stars" class="pic" viewBox="0 0 340 330" role="img" aria-label="Star map of the Drift. Tap a system to see it." hidden></svg>
       <svg id="pic-colony" class="pic" viewBox="0 0 340 330" role="img" aria-label="Map of the colony, growing in rings around the landing pad." hidden></svg>
       <button id="tap">Salvage <small id="tapval">+1</small></button>
+      <button id="picfold" class="picbtn" aria-expanded="true" aria-controls="shipbox">Hide</button>
+    </div>
+    <div class="strip" id="strip" hidden>
+      <button id="picopen" class="stripmain" aria-expanded="false" aria-controls="shipbox" aria-label="Show the picture">
+        <span class="segs" id="strip-segs"></span><span class="stxt"><b id="strip-a"></b><span id="strip-b"></span></span><span class="chev" aria-hidden="true">▾</span>
+      </button>
     </div>
     <div class="res" id="res"></div>
     <p id="brownout" hidden></p>
