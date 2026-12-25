@@ -35,7 +35,7 @@ h1{font-size:19px;white-space:nowrap}
 .views button{min-height:32px;padding:0 9px;border:0;border-radius:7px;background:none;color:var(--muted);font:600 13px var(--hd)}
 .views button[aria-pressed=true]{color:#071016;background:var(--cyan)}
 .shipbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.pic{display:block;width:100%;height:28vh;height:28dvh;min-height:170px;margin:0 auto}
+.pic{display:block;width:100%;height:28vh;height:28dvh;min-height:170px;margin:0 auto;overflow:visible}
 #tap{position:absolute;left:8px;bottom:8px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--cyan);color:#071016;font:600 16px var(--hd);display:flex;align-items:center;gap:8px;box-shadow:0 2px 10px rgba(0,0,0,.4);transition:transform .08s}
 #tap:active{transform:scale(.96)}
 #tap small{font:500 13px var(--tx);opacity:.75}
@@ -241,6 +241,11 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none !important;tra
 .tn.open rect,.tn.alt rect{fill:var(--panel2);stroke:var(--soft);stroke-dasharray:none}.tn.open text,.tn.alt text{fill:var(--ink)}
 .tn.alt rect{stroke-dasharray:3 2}.tn.soon{opacity:.55}.tn.hidden{opacity:.3}.tn.hidden rect{stroke-dasharray:2 3}
 .tn.sel rect{stroke:var(--hot);stroke-width:2}
+.terra path,.terra ellipse{fill:none;stroke-width:1}
+.terra .sea{fill:rgba(70,140,190,.12);stroke:rgba(110,170,210,.35)}.terra .wave{stroke:rgba(140,190,220,.45)}
+.terra .river{stroke:rgba(110,170,210,.45);stroke-width:5;stroke-linecap:round}.terra .hill{stroke:rgba(150,180,140,.35)}
+.terra .contour{stroke:rgba(255,140,100,.28)}.terra .mat{fill:rgba(140,200,120,.1);stroke:rgba(140,200,120,.3)}.terra .ice{stroke:rgba(200,230,255,.35)}
+.tree path{stroke:#b9e3a6;stroke-width:1.5;fill:none}.tree circle{fill:rgba(160,220,140,.3);stroke:#b9e3a6;stroke-width:1}.tree .fruit{fill:var(--hot);stroke:none}
 </style>
 </head>
 <body>

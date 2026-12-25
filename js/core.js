@@ -332,6 +332,9 @@
 
   // ---------------------------------------------------------------- story logs (kept across runs)
   const LOGS = {
+    m7: { who: 'Maintenance drone M-7', title: 'Forty years of hull', text: 'Unit M-7. Hull walk, cycle 14,600. Crack at frame 211 sealed. Crack at frame 212 sealed. No reply from the bay. No reply from the bridge. Continuing. Someone will want the hull whole when they wake.' },
+    whale: { who: 'Ward', title: 'The singer', text: 'It passed within forty thousand kilometres. Its skin bends starlight like water bends a stick. Every instrument we have heard the same slow pattern, rising and falling. I have stopped calling it noise.' },
+    orchard: { who: 'A colony child', title: 'Our tree', text: 'We found the seeds in a pocket of a coat in the cargo. The label said plant me where the sun goes down. So we did. Now it is taller than Pell and it has apples, or something like apples. They taste like the ship smelled, before.' },
     varga1: { who: 'Captain Ines Varga', title: 'Jump nine', text: 'The drive is singing a note I have never heard. Quill says it is fine. Bell says it is not. I am going to trust the navigator and abort. If you are hearing this, I was too late.' },
     varga2: { who: 'Captain Ines Varga', title: 'The first night', text: 'Hull breaches on four decks. Reactor scrammed. We have lost Tomas, Ayo and the twins. The sleepers are fine. I keep saying that to myself. The sleepers are fine.' },
     varga3: { who: 'Captain Ines Varga', title: 'The arithmetic', text: 'Ward has done the numbers twice. There is enough power for the vault or for the crew. Not both. Not for long enough to matter.' },
@@ -518,6 +521,36 @@
     { id: 'newborn', when: (s) => done(s, 'child'), title: 'A baby boom', text: 'Many families are expecting at once.',
       opts: [{ label: 'Build a nursery', cost: { timber: 'cap7', stone: 'cap7' }, buff: { mult: { morale: 0.15 }, dur: 1200, name: 'Nursery' }, text: 'Morale +15% for 20 minutes.' }, { label: 'Carry on', text: 'Life goes on.' }] }
   ];
+  // each run lands on a different kind of world, with its own look and a small lean
+  const BIOMES = [
+    { id: 'valley', name: 'a river valley', mult: { timber: 0.2 }, text: 'Timber +20%.' },
+    { id: 'coast', name: 'a cold coast', mult: { food: 0.15 }, text: 'Food +15%.' },
+    { id: 'mesa', name: 'red mesas', mult: { stone: 0.3 }, text: 'Stone +30%.' },
+    { id: 'marsh', name: 'a mat marsh', mult: { med: 0.2 }, text: 'Medicine +20%.' },
+    { id: 'tundra', name: 'bright tundra', mult: { know: 0.15, food: -0.05 }, text: 'Knowledge +15%, food -5%.' }
+  ];
+  const BIO = Object.fromEntries(BIOMES.map((x) => [x.id, x]));
+  // chained signals: each step waits on a flag the last one set, so a story unfolds across a run
+  const flag = (s, f) => !!(s.flags && s.flags[f]);
+  EVENTS.push(
+    { id: 'walker1', chain: 'walker', when: (s) => done(s, 'archive') && !done(s, 'drive') && !flag(s, 'walkerA'), title: 'Someone answers', text: 'A drone signal answers yours from the outer hull. Old firmware. It has been out there a long time.',
+      opts: [{ label: 'Call it in', flag: 'walkerA', text: 'It turns toward the airlock, slowly.' }, { label: 'Leave it be', flag: 'walkerA', flag2: 'walkerEnd', gain: { data: 'cap10' }, text: 'You copy its hull maps and let it walk on.' }] },
+    { id: 'walker2', chain: 'walker', when: (s) => flag(s, 'walkerA') && !flag(s, 'walkerEnd') && !flag(s, 'walkerB') && done(s, 'hangar'), title: 'M-7 is fading', text: 'The old drone, M-7, has reached the airlock with almost no power left. It is carrying a memory core.',
+      opts: [{ label: 'Bring it home', cost: { power: 'cap15' }, flag: 'walkerB', text: 'Linemen run a cable out to it.' }, { label: 'Take the core', flag: 'walkerB', flag2: 'walkerEnd', gain: { data: 'cap20' }, log: 'm7', text: 'The core holds forty years of hull walks.' }] },
+    { id: 'walker3', chain: 'walker', when: (s) => flag(s, 'walkerB') && !flag(s, 'walkerEnd') && done(s, 'foundry'), title: 'M-7 wakes in the bay', text: 'M-7 is charged and patched. It remembers every frame of the hull, and every crew member by name.',
+      opts: [{ label: 'Let it teach the drones', flag: 'walkerEnd', flag2: 'walkerTeach', log: 'm7', text: 'For the rest of this run, drones work 10% better.' }, { label: 'Let it rest', flag: 'walkerEnd', gain: { scrap: 'cap25', data: 'cap15' }, log: 'm7', text: 'It points you to every stash it found.' }] },
+    { id: 'whale2', chain: 'whale', when: (s) => flag(s, 'whaleA') && !flag(s, 'whaleB') && done(s, 'probebay'), title: 'The shape returns', text: 'The huge shape is back, closer, drifting along the edge of a star\'s light as if feeding on it.',
+      opts: [{ label: 'Fly alongside', cost: { deut: 'cap10' }, flag: 'whaleB', text: 'The ship matches its course.' }, { label: 'Keep your distance', flag: 'whaleB', flag2: 'whaleEnd', gain: { survey: 'cap20' }, text: 'You chart it from afar.' }] },
+    { id: 'whale3', chain: 'whale', when: (s) => flag(s, 'whaleB') && !flag(s, 'whaleEnd'), title: 'It turns toward you', text: 'Every sensor on the ship picks up a slow, rising pattern. The shape is turning toward the Long Quiet.',
+      opts: [{ label: 'Hold still and listen', flag: 'whaleEnd', flag2: 'whaleSong', log: 'whale', text: 'For the rest of this run, survey data comes 25% faster.' }, { label: 'Fold away', flag: 'whaleEnd', gain: { exotics: 'cap25' }, log: 'whale', text: 'It sheds something bright as you go.' }] },
+    { id: 'orchard1', chain: 'orchard', when: (s) => done(s, 'landing') && s.pop > 0 && !flag(s, 'orchardA'), title: 'A pocket of seeds', text: 'A child finds seeds in a coat pocket from the cargo. The label says: plant me where the sun goes down.',
+      opts: [{ label: 'Plant them', flag: 'orchardA', text: 'The children pick a spot at the west fence.' }, { label: 'Give them to the gene lab', flag: 'orchardA', flag2: 'orchardEnd', gain: { samples: 'cap15' }, text: 'The lab files them carefully.' }] },
+    { id: 'orchard2', chain: 'orchard', when: (s) => flag(s, 'orchardA') && !flag(s, 'orchardEnd') && !flag(s, 'orchardB') && s.pop >= 900, title: 'The sapling', text: 'The seedling at the west fence is waist high now. The children have named it, and argue about the name.',
+      opts: [{ label: 'Build a bench by it', cost: { timber: 'cap7', stone: 'cap7' }, flag: 'orchardB', text: 'Old colonists start sitting there in the evenings.' }, { label: 'Let it grow wild', flag: 'orchardB', text: 'Native mats creep in around its roots.' }] },
+    { id: 'orchard3', chain: 'orchard', when: (s) => flag(s, 'orchardB') && !flag(s, 'orchardEnd') && s.pop >= 2400, title: 'First fruit', text: 'The tree has fruited for the first time. Everyone wants to see it.',
+      opts: [{ label: 'Share the fruit', flag: 'orchardEnd', flag2: 'orchardFruit', log: 'orchard', text: 'For the rest of this run, morale is 8% higher.' }, { label: 'Save every seed', flag: 'orchardEnd', flag2: 'orchardSeeds', log: 'orchard', text: 'For the rest of this run, food comes 15% faster.' }] }
+  );
+  EVENTS.find((e) => e.id === 'whale').opts[0].flag = 'whaleA';
   const EVT = Object.fromEntries(EVENTS.map((x) => [x.id, x]));
   function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (240 + Math.random() * 300); }
   // call from the live page only, not during catch-up
@@ -529,7 +562,9 @@
     const pool = EVENTS.filter((e) => e.when(s) && e.id !== s.lastEvent);
     s.nextEvent = s.played + eventInterval(s);
     if (!pool.length) return null;
-    const e = pool[Math.floor(Math.random() * pool.length)];
+    const chained = pool.filter((x) => x.chain);
+    const from = chained.length && Math.random() < 0.6 ? chained : pool;
+    const e = from[Math.floor(Math.random() * from.length)];
     s.event = { id: e.id, until: s.played + 600 }; s.lastEvent = e.id;
     return e;
   }
@@ -545,11 +580,15 @@
     pay(s, c);
     const g = eventGain(s, o); const cp = caps(s).res;
     for (const r in g) s.r[r] = Math.min(cp[r], s.r[r] + g[r]);
+    s.flags = s.flags || {};
+    if (o.flag) s.flags[o.flag] = 1;
+    if (o.flag2) s.flags[o.flag2] = 1;
+    const log = o.log ? findLog(s, o.log) : null;
     if (o.buff) s.buffs = (s.buffs || []).filter((b) => b.until > s.played).concat([{ mult: o.buff.mult, until: s.played + o.buff.dur, name: o.buff.name }]);
     s.event = null;
     addLog(s, e.title + ': ' + o.label + '. ' + o.text);
     s.stats.events = (s.stats.events || 0) + 1;
-    return { e, o, g };
+    return { e, o, g, log };
   }
 
   // ---------------------------------------------------------------- milestones (kept forever, each +1% to everything)
@@ -624,7 +663,8 @@
       legacy: legacy || { points: 0, earned: 0, perks: {}, runs: 0, worlds: [], deeds: {} },
       codex: codex || {},
       mods: [], modSwaps: 0, laws: {}, lawT: -1e9, traits: [], traitOffer: null,
-      event: null, nextEvent: 0, lastEvent: null, buffs: [],
+      event: null, nextEvent: 0, lastEvent: null, buffs: [], flags: {},
+      biome: BIOMES[Math.floor(Math.random() * BIOMES.length)].id,
       stats: { made: {}, events: 0, folds: 0, teams: 0 }
     };
     if (!s.legacy.deeds) s.legacy.deeds = {};
@@ -661,6 +701,10 @@
     if (onPath(s, 'survey')) add('archive', 0.25);
     if (s.legacy.perks.seedstock) add('food', 0.25);
     if (s.wreck === 'memorial') add('food', 0.25);
+    if (flag(s, 'walkerTeach')) add('drone', 0.1);
+    if (done(s, 'landing') && BIO[s.biome]) addAll(BIO[s.biome].mult);
+    if (flag(s, 'whaleSong')) add('sensor', 0.25);
+    if (flag(s, 'orchardSeeds')) add('food', 0.15);
     let all = 1 + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.05 * (s.legacy.worlds || []).length + (b.all || 0);
     if (has(s, 'applied')) all += 0.01 * techCount(s);
     if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
@@ -724,6 +768,7 @@
     if (has(s, 'minds')) m += 0.1;
     if (has(s, 'vaccines')) m += 0.05;
     if (hasTrait(s, 'hardy')) m += 0.15;
+    if (flag(s, 'orchardFruit')) m += 0.08;
     if (hasLaw(s, 'longshifts')) m -= 0.15;
     if (hasLaw(s, 'restdays')) m += 0.15;
     if (hasLaw(s, 'rationing')) m -= 0.1;
@@ -1211,7 +1256,7 @@
     tap, tapValue, build, buildCostN, buildMany, maxAfford, research, complete, choosePath, nameWorld, assign, idle, idlePop,
     foldCost, canFold, fold, claimCost, claim, makeProbe, probeTime, canProbe, launchProbe, canSend, sendTeam, siteDur, visibleSites,
     legacyEarned, canLaunch, launch, buyPerk, tick, catchUp, resVisible, unlockedBuild, unlockedJob, unlockedTech, addLog,
-    BRANCHES, EXCL, MODULES, MOD, LAWS, LAW, LAW_COOLDOWN, TRAITS, TRAIT, EVENTS, EVT, DEEDS,
+    BIOMES, BIO, BRANCHES, EXCL, MODULES, MOD, LAWS, LAW, LAW_COOLDOWN, TRAITS, TRAIT, EVENTS, EVT, DEEDS,
     prodMult, powerDraw, nextBoost, needsMet, exclTaken, switchCost, slots, hasMod, modCost, install, uninstall, hasLaw, setLaw, hasTrait,
     offerTraits, chooseTrait, maybeEvent, eventCost, eventGain, answerEvent, checkDeeds, deedCount, refineLevels, teamBoost, techCount
   };

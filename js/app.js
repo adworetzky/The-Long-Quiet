@@ -200,6 +200,31 @@
     h += `<text class="maptxt" x="6" y="16">The Drift</text><text class="maptxt" x="334" y="16" text-anchor="end">Fold range: ring ${fr}</text>`;
     $('pic-stars').innerHTML = h;
   }
+  // the land around the colony, different on every world (seeded by the run, so it stays put)
+  function rng(seed) { let x = (seed >>> 0) || 1; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 10000) / 10000; }; }
+  function terrain() {
+    const r = rng(Math.floor((s.created || 1) / 1000) + 7), b = s.biome;
+    let h = `<g class="terra t-${esc(b || 'valley')}">`;
+    if (b === 'coast') {
+      const side = r() < 0.5 ? 0 : 340, dir = side ? -1 : 1, far = side ? 520 : -180;
+      let d = `M${far} -20 L${side + dir * 30} -20`; for (let y = 0; y <= 330; y += 30) d += ` L${side + dir * (30 + r() * 26)} ${y}`; d += ` L${side + dir * 30} 350 L${far} 350Z`;
+      h += `<path class="sea" d="${d}"/>`;
+      for (let i = 0; i < 7; i++) { const y = 20 + i * 45 + r() * 10, x = side + dir * (10 + r() * 14); h += `<path class="wave" d="M${x - 6} ${y} q3 -3 6 0 t6 0"/>`; }
+    } else if (b === 'valley') {
+      const top = r() < 0.5, y0 = top ? 70 + r() * 40 : 230 + r() * 40, x1 = 90 + r() * 60;
+      const d = top ? `M-160 ${y0 + (top ? 30 : -30)} Q${x1 * 0.6} ${y0 - 20} ${x1} -5` : `M-160 ${y0 + (top ? 30 : -30)} Q${x1 * 0.6} ${y0 + 30} ${x1} 335`;
+      h += `<path class="river" d="${d}"/>`;
+      for (let i = 0; i < 9; i++) { const x = r() * 340, y = r() < 0.5 ? 10 + r() * 30 : 290 + r() * 30; h += `<path class="hill" d="M${x - 14} ${y + 6} Q${x} ${y - 10} ${x + 14} ${y + 6}"/>`; }
+    } else if (b === 'mesa') {
+      for (let k = 0; k < 3; k++) { const cx = r() < 0.5 ? 30 + r() * 30 : 280 + r() * 30, cy = 40 + r() * 250, rr = 18 + r() * 14;
+        for (let j = 0; j < 3; j++) h += `<ellipse class="contour" cx="${cx}" cy="${cy}" rx="${rr + j * 9}" ry="${(rr + j * 9) * 0.6}"/>`; }
+    } else if (b === 'marsh') {
+      for (let i = 0; i < 16; i++) { const a = r() * Math.PI * 2, d = 150 + r() * 40, x = 170 + d * Math.cos(a), y = 170 + d * Math.sin(a) * 0.95; h += `<ellipse class="mat" cx="${x}" cy="${y}" rx="${6 + r() * 12}" ry="${4 + r() * 6}"/>`; }
+    } else {
+      for (let i = 0; i < 30; i++) { const x = r() * 340, y = r() * 330; if (Math.hypot(x - 170, y - 170) < 150) continue; h += `<path class="ice" d="M${x - 3} ${y}h6M${x} ${y - 3}v6"/>`; }
+    }
+    return h + '</g>';
+  }
   function buildColony() {
     const cp = info.caps;
     const cx = 170, cy = 170;
@@ -214,11 +239,16 @@
       return o + `<text class="rlabel" x="${cx}" y="${cy - r + 4}" text-anchor="middle">${label}</text>`;
     };
     const svc = ['dome', 'sawmill', 'quarry', 'clinic', 'school', 'granary', 'turbine', 'geo', 'works'].reduce((a, id) => a + (s.b[id] || 0), 0);
+    h += terrain();
     h += ring(142, 14, Math.min(14, (s.b.commons || 0) + (s.proj.charter ? 4 : 0) + (s.proj.city ? 4 : 0) + (s.proj.memorial ? 1 : 0)), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})"/>`, 'Town');
     h += ring(114, 20, Math.min(20, s.b.field || 0), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 6}" y="${y - 3}" width="12" height="6" transform="rotate(${a * 180 / Math.PI + 90} ${x} ${y})"/>`, 'Fields');
     h += ring(86, 16, Math.min(16, svc), (x, y, a, c) => `<circle class="cel ${c}" cx="${x}" cy="${y}" r="5"/>`, 'Works');
     h += ring(56, 14, Math.min(14, Math.ceil(cp.house / 60)), (x, y, a, c) => `<rect class="cel ${c}" x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1"/>`, 'Homes');
     h += `<circle class="pad ${s.proj.landing ? 'lit' : ''}" cx="${cx}" cy="${cy}" r="18"/><text class="padh" x="${cx}" y="${cy + 5}" text-anchor="middle">H</text>`;
+    if (s.flags && s.flags.orchardA && !(s.flags.orchardEnd && !s.flags.orchardFruit && !s.flags.orchardSeeds)) {
+      const big = s.flags.orchardB ? (s.flags.orchardFruit || s.flags.orchardSeeds ? 1.6 : 1.2) : 0.8;
+      h += `<g class="tree" transform="translate(318 292) scale(${big})"><path d="M0 10V0"/><circle cx="0" cy="-5" r="6"/>${s.flags.orchardFruit || s.flags.orchardSeeds ? '<circle class="fruit" cx="-3" cy="-6" r="1.4"/><circle class="fruit" cx="3" cy="-3" r="1.4"/>' : ''}</g>`;
+    }
     h += `<text class="maptxt" x="6" y="16">${esc(s.worldName || 'The colony')}</text><text class="maptxt" x="334" y="16" text-anchor="end" id="ctop"></text>`;
     h += `<text class="maptxt" x="6" y="322" id="cbot"></text>`;
     $('pic-colony').innerHTML = h;
@@ -318,7 +348,7 @@
   function eventCard() {
     if (!s.event) return '';
     const e = LQ.EVT[s.event.id]; if (!e) return '';
-    return item({ cls: 'feat hotb', title: esc(e.title), tag: 'Signal', attr: 'data-row="event"',
+    return item({ cls: 'feat hotb', title: esc(e.title), tag: e.chain ? 'Story signal' : 'Signal', attr: 'data-row="event"',
       wide: `<p class="wide">${esc(e.text)} <span class="mini">Fades in <span data-end="${s.event.until}"></span>.</span></p><div class="opts">`
         + e.opts.map((o, i) => { const c = LQ.eventCost(s, o), g = LQ.eventGain(s, o);
           return `<div class="opt"><b>${esc(o.label)}</b><span>${esc(o.text)}${Object.keys(g).length ? ' (' + gainText(g) + ')' : ''}</span>${Object.keys(c).length ? costHTML(c) : ''}<button class="act" data-do="event" data-n="${i}" ${Object.keys(c).length ? `data-cost='${costAttr(c)}'` : ''}>${esc(o.label)}</button></div>`; }).join('') + '</div>' });
@@ -353,6 +383,7 @@
     if (doneP.length) h += `<p class="mini">Done: ${doneP.map((p) => esc(p.name)).join(', ')}.</p>`;
     if (a === 1) h += '<p class="mini">Somewhere aft, 4,096 people are asleep and waiting. The ship has to fly again before they can go anywhere.</p>';
     if (a === 2) h += '<p class="mini">Somewhere out here is a world that can hold them.</p>';
+    if (s.proj.landing && LQ.BIO[s.biome]) h += `<p class="mini">${esc(s.worldName || 'This world')} is ${esc(LQ.BIO[s.biome].name)}. ${esc(LQ.BIO[s.biome].text)}</p>`;
     return h;
   }
   function pathItems(second) {
@@ -673,7 +704,7 @@
     $('views').hidden = !s.proj.drive;
     for (const v of ['ship', 'stars', 'colony']) $('pic-' + v).toggleAttribute('hidden', v !== view);
     const ps = view === 'stars' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, LQ.foldRange(s), JSON.stringify(s.sites), s.worldName].join('|')
-      : view === 'colony' ? [JSON.stringify(s.b), Object.keys(s.proj).length, info.caps.house, s.worldName].join('|') : '';
+      : view === 'colony' ? [JSON.stringify(s.b), Object.keys(s.proj).length, info.caps.house, s.worldName, JSON.stringify(s.flags || {}), s.biome].join('|') : '';
     if (view !== 'ship' && ps !== picSig) { picSig = ps; (view === 'stars' ? buildStars : buildColony)(); }
     const k = structure();
     if (k !== sig) {
@@ -810,7 +841,7 @@
     }
     else if (d === 'law') { if (LQ.setLaw(s, btn.dataset.cat, id || null)) { sig = ''; toast(id ? LQ.LAW[id].name + ' passed' : 'Law repealed'); } }
     else if (d === 'trait') { if (LQ.chooseTrait(s, id)) { sig = ''; save(); toast(LQ.TRAIT[id].name); } }
-    else if (d === 'event') { const r = LQ.answerEvent(s, +btn.dataset.n); if (r) { sig = ''; toast(r.o.text); } }
+    else if (d === 'event') { const r = LQ.answerEvent(s, +btn.dataset.n); if (r) { sig = ''; if (r.log) dialog({ title: r.e.title, body: `<p>${esc(r.o.text)}</p>${logHTML(r.log)}` }); else toast(r.o.text); } }
     else if (d === 'path') {
       const logs = LQ.choosePath(s, id, !!btn.dataset.second);
       if (logs) { sig = ''; await dialog({ title: LQ.PATHS[id].name + ' path', body: `<p>${esc(LQ.PATHS[id].style)} ${esc(LQ.PATHS[id].perks)}</p>${logs.map(logHTML).join('')}` }); }
