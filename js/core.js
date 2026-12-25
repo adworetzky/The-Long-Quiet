@@ -155,62 +155,102 @@
   ];
   const POP_FOOD = 0.08; // food each colonist eats per second
 
-  // ---------------------------------------------------------------- research
+  // ---------------------------------------------------------------- research web
+  // needs: every listed tech first. gate: the game state that reveals it. excl: pick one per group, for good.
+  // br: branch for grouping. repeat: can be researched again and again, costs grow.
   const pathReq = (p, extra) => (s) => onPath(s, p) && (!extra || extra(s));
+  const BRANCHES = { ind: 'Industry', pow: 'Power', crew: 'Crew', sci: 'Science', nav: 'Navigation', life: 'Life', soc: 'Society', path: 'Your path' };
+  const EXCL = {
+    salvageDoc: 'How to strip the hull', powerDoc: 'How to power the ship', crewDoc: 'What the drones become', sciDoc: 'How to do science',
+    navDoc: 'How to cross the Drift', colonyDoc: 'How the colony shares work'
+  };
   const TECH = [
-    // Act 1 (data)
-    { id: 'sort', name: 'Sorting protocols', act: 1, req: (s) => done(s, 'archive'), cost: { data: 30 }, mult: { salvage: 0.4 }, text: 'All salvage +40%.' },
-    { id: 'routing', name: 'Power routing', act: 1, req: (s) => done(s, 'archive'), cost: { data: 45 }, mult: { cell: 0.5, line: 0.5 }, text: 'Fuel cells and linemen +50%.' },
-    { id: 'firmware', name: 'Drone firmware', act: 1, req: (s) => done(s, 'archive'), cost: { data: 60 }, text: 'Drones reboot twice as fast.' },
-    { id: 'compress', name: 'Compression', act: 1, req: (s) => done(s, 'archive'), cost: { data: 80 }, text: 'Cargo racks hold 50% more.' },
-    { id: 'arc', name: 'Arc furnaces', act: 1, req: (s) => done(s, 'foundry'), cost: { data: 110 }, mult: { smelt: 0.5 }, text: 'Smelters work 50% faster.' },
-    { id: 'deep', name: 'Deep archive', act: 1, req: (s) => done(s, 'foundry'), cost: { data: 140 }, mult: { archive: 0.5 }, text: 'Archives +50% data and storage.' },
-    { id: 'saws', name: 'Thermal saws', act: 1, req: (s) => done(s, 'ice'), cost: { data: 180 }, mult: { ice: 0.5 }, text: 'Ice +50%.' },
-    { id: 'tandem', name: 'Tandem cradles', act: 1, req: (s) => done(s, 'fab'), cost: { data: 240, alloy: 200 }, text: 'Room for 3 more drones.' },
-    { id: 'microfab', name: 'Microfabrication', act: 1, req: (s) => done(s, 'fab'), cost: { data: 260, circuits: 10 }, mult: { fab: 0.5 }, text: 'Circuits +50%.' },
-    { id: 'heat', name: 'Heat recovery', act: 1, req: (s) => done(s, 'life'), cost: { data: 350, circuits: 20 }, text: 'All power draw 25% lower.' },
-    { id: 'reactorTheory', name: 'Reactor theory', act: 1, req: (s) => done(s, 'life'), cost: { data: 350, circuits: 30 }, text: 'Needed to restore the reactor.', key: true },
-    { id: 'magnet', name: 'Magnetic salvage', act: 1, req: (s) => done(s, 'cryo'), cost: { data: 500, alloy: 600 }, mult: { salvage: 0.6, smelt: 0.25 }, text: 'Salvage +60%, smelters +25%.' },
-    { id: 'starcharts', name: 'Star charts', act: 1, req: (s) => done(s, 'reactor'), cost: { data: 700, circuits: 100 }, text: 'Needed to restore the bridge.', key: true },
-    { id: 'fold', name: 'Fold mathematics', act: 1, req: (s) => done(s, 'bridge'), cost: { data: 1000, circuits: 180 }, text: 'Needed to light the fold drive.', key: true },
-    // Act 2 (survey data)
-    { id: 'cargo', name: 'Cargo spine', act: 2, req: (s) => done(s, 'sensor'), cost: { survey: 120 }, text: 'Unlocks cargo pods: huge storage for ship resources.' },
-    { id: 'foldA', name: 'Fold calibration', act: 2, req: (s) => done(s, 'sensor'), cost: { survey: 150 }, text: 'Fold range reaches the second ring.', key: true },
-    { id: 'deepscan', name: 'Deep scanning', act: 2, req: (s) => done(s, 'sensor'), cost: { survey: 220 }, mult: { sensor: 0.5 }, text: 'Survey data +50%.' },
-    { id: 'probeauto', name: 'Probe autonomy', act: 2, req: (s) => done(s, 'probebay'), cost: { survey: 260 }, text: 'Probes travel twice as fast.' },
-    { id: 'skimtune', name: 'Skimmer tuning', act: 2, req: (s) => claimedAny(s, 'giant'), cost: { survey: 300 }, mult: { deut: 0.5 }, text: 'Deuterium +50%.' },
-    { id: 'crawltune', name: 'Crawler tuning', act: 2, req: (s) => claimedAny(s, 'belt'), cost: { survey: 400 }, mult: { metal: 0.5 }, text: 'Rare metals +50%.' },
-    { id: 'shielding', name: 'Radiation shielding', act: 2, req: (s) => has(s, 'foldA'), cost: { survey: 600, metal: 300 }, text: 'Needed to build the shield ring.', key: true },
-    { id: 'foldB', name: 'Fold harmonics', act: 2, req: (s) => has(s, 'foldA') && !!s.sites.buoy2, cost: { survey: 800, deut: 300 }, text: 'Fold range reaches the third ring.', key: true },
-    { id: 'geneseq', name: 'Gene sequencing', act: 2, req: (s) => s.r.samples > 0 || done(s, 'genelab'), cost: { survey: 700, samples: 60 }, text: 'Needed to build the gene lab.', key: true },
-    { id: 'foldC', name: 'Long fold', act: 2, req: (s) => has(s, 'foldB') && !!s.sites.wreck, cost: { survey: 1500, exotics: 15 }, text: 'Fold range reaches the new world.', key: true },
-    { id: 'landerTech', name: 'Lander design', act: 2, req: (s) => done(s, 'hangar2'), cost: { survey: 2000, exotics: 30 }, text: 'Needed to build the lander bay.', key: true },
-    // Act 3 (knowledge)
-    { id: 'rotation', name: 'Crop rotation', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 200 }, mult: { food: 0.4 }, text: 'Food +40%.' },
-    { id: 'tools', name: 'Hand tools', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 250 }, mult: { timber: 0.4, stone: 0.4 }, text: 'Timber and stone +40%.' },
-    { id: 'masonry', name: 'Masonry', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 400 }, text: 'Unlocks stone houses for 60.' },
-    { id: 'remedies', name: 'Remedies', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 500 }, mult: { med: 0.5 }, text: 'Medicine +50%.' },
-    { id: 'schooling', name: 'Schooling', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 600 }, mult: { know: 0.5 }, text: 'Knowledge +50%.' },
-    { id: 'festivals', name: 'Festivals', act: 3, req: (s) => done(s, 'memorial'), cost: { knowledge: 800 }, text: 'Morale +10%.' },
-    { id: 'geothermal', name: 'Geothermal', act: 3, req: (s) => done(s, 'harvest'), cost: { knowledge: 1200 }, text: 'Unlocks geothermal taps.' },
-    { id: 'lift', name: 'Orbital lift', act: 3, req: (s) => done(s, 'child'), cost: { knowledge: 2500, circuits: 1000 }, mult: { salvage: 1, smelt: 1, fab: 1 }, text: 'The ship\'s machines work twice as hard.' },
-    { id: 'arkDesign', name: 'Seed ark design', act: 3, req: (s) => done(s, 'ward'), cost: { knowledge: 5000 }, text: 'Needed to build the ark foundry.', key: true },
-    // Path upgrades
-    { id: 'overclock', name: 'Overclocking', act: 1, path: 'forge', req: pathReq('forge', (s) => done(s, 'foundry')), cost: { data: 120, alloy: 80 }, mult: { salvage: 0.3, smelt: 0.3, ice: 0.3, fab: 0.3 }, text: 'Machines +30%, power draw +20%.' },
-    { id: 'arcForge', name: 'Arc forge', act: 1, path: 'forge', req: pathReq('forge', (s) => done(s, 'fab')), cost: { data: 300, circuits: 40 }, text: 'Unlocks the arc forge: alloy in bulk.' },
-    { id: 'lattice', name: 'Fusion lattice', act: 2, path: 'forge', req: pathReq('forge', (s) => done(s, 'reactor')), cost: { data: 600, circuits: 120 }, mult: { reactor: 1 }, text: 'Reactor cells +100%.' },
-    { id: 'swarm', name: 'Skimmer swarms', act: 2, path: 'forge', req: pathReq('forge', (s) => claimedAny(s, 'giant')), cost: { survey: 400 }, mult: { deut: 1, metal: 0.5 }, text: 'Deuterium +100%, rare metals +50%.' },
-    { id: 'mechfarm', name: 'Machine farming', act: 3, path: 'forge', req: pathReq('forge', (s) => done(s, 'landing')), cost: { knowledge: 400 }, mult: { food: 0.5, timber: 0.3, stone: 0.3 }, text: 'Food +50%, timber and stone +30%.' },
-    { id: 'insight', name: 'Insight engine', act: 1, path: 'survey', req: pathReq('survey', (s) => done(s, 'archive')), cost: { data: 70 }, mult: { archive: 1 }, text: 'Archive nodes and archivists +100%.' },
-    { id: 'predict', name: 'Predictive folds', act: 2, path: 'survey', req: pathReq('survey', (s) => done(s, 'drive')), cost: { data: 800 }, text: 'Folds cost half as much.' },
-    { id: 'baseline', name: 'Long-baseline sensors', act: 2, path: 'survey', req: pathReq('survey', (s) => done(s, 'sensor')), cost: { survey: 150 }, mult: { sensor: 1 }, text: 'Survey data +100%.' },
-    { id: 'fastprobe', name: 'Fast probes', act: 2, path: 'survey', req: pathReq('survey', (s) => done(s, 'probebay')), cost: { survey: 200 }, text: 'Probes and away teams take half the time.' },
-    { id: 'fieldlab', name: 'Field labs', act: 3, path: 'survey', req: pathReq('survey', (s) => done(s, 'landing')), cost: { knowledge: 300 }, mult: { know: 1, med: 0.3 }, text: 'Knowledge +100%, medicine +30%.' },
-    { id: 'choir', name: 'Drone choir', act: 1, path: 'kin', req: pathReq('kin', (s) => done(s, 'archive')), cost: { data: 90 }, text: 'Each job gets 2% better per drone in it, up to +40%.' },
-    { id: 'berths', name: 'Spare berths', act: 1, path: 'kin', req: pathReq('kin', (s) => done(s, 'life')), cost: { data: 300, ice: 200 }, text: 'Room for 6 more drones.' },
-    { id: 'steady', name: 'Steady hands', act: 2, path: 'kin', req: pathReq('kin', (s) => done(s, 'drive')), cost: { data: 700 }, text: 'Away teams take half the time and bring back 50% more.' },
-    { id: 'bedside', name: 'Bedside manner', act: 3, path: 'kin', req: pathReq('kin', (s) => done(s, 'genelab') || done(s, 'landing')), cost: { survey: 500 }, text: 'Waking a wave costs 40% less medicine.' },
-    { id: 'kinship', name: 'Kinship', act: 3, path: 'kin', req: pathReq('kin', (s) => done(s, 'wave1')), cost: { knowledge: 400 }, text: 'Morale +20%.' }
+    // ship era (data)
+    { id: 'sort', br: 'ind', name: 'Sorting protocols', act: 1, req: (s) => done(s, 'archive'), cost: { data: 30 }, mult: { salvage: 0.4 }, text: 'All salvage +40%.' },
+    { id: 'indexing', br: 'sci', name: 'Indexing', act: 1, req: (s) => done(s, 'archive'), cost: { data: 35 }, mult: { archive: 0.3 }, text: 'Data +30%.' },
+    { id: 'routing', br: 'pow', name: 'Power routing', act: 1, req: (s) => done(s, 'archive'), cost: { data: 45 }, mult: { cell: 0.5, line: 0.5 }, text: 'Fuel cells and linemen +50%.' },
+    { id: 'firmware', br: 'crew', name: 'Drone firmware', act: 1, req: (s) => done(s, 'archive'), cost: { data: 60 }, text: 'Drones reboot twice as fast.' },
+    { id: 'compress', br: 'ind', name: 'Compression', act: 1, req: (s) => done(s, 'archive'), cost: { data: 80 }, text: 'Cargo racks hold 50% more.' },
+    { id: 'precision', br: 'ind', name: 'Precision cutting', act: 1, needs: ['sort'], excl: 'salvageDoc', cost: { data: 90 }, mult: { rig: 0.8 }, text: 'Salvage rigs +80%. Machines do the work.' },
+    { id: 'swarm', br: 'ind', name: 'Swarm salvage', act: 1, needs: ['sort'], excl: 'salvageDoc', cost: { data: 90 }, mult: { salvager: 1, salvage: 0.1 }, text: 'Salvager drones +100%. Many hands.' },
+    { id: 'lattice2', br: 'pow', name: 'Capacitor lattice', act: 1, needs: ['routing'], cost: { data: 100 }, text: 'Capacitor banks hold twice as much.' },
+    { id: 'arc', br: 'ind', name: 'Arc furnaces', act: 1, needs: ['sort'], req: (s) => done(s, 'foundry'), cost: { data: 110 }, mult: { smelt: 0.5 }, text: 'Smelters work 50% faster.' },
+    { id: 'deep', br: 'sci', name: 'Deep archive', act: 1, needs: ['indexing'], req: (s) => done(s, 'foundry'), cost: { data: 140 }, mult: { archive: 0.5 }, text: 'Archives +50% data and storage.' },
+    { id: 'theory', br: 'sci', name: 'Theory first', act: 1, needs: ['deep'], excl: 'sciDoc', cost: { data: 160 }, text: 'All research costs 20% less.' },
+    { id: 'applied', br: 'sci', name: 'Applied research', act: 1, needs: ['deep'], excl: 'sciDoc', cost: { data: 160 }, text: 'Every idea you know adds 1% to all production.' },
+    { id: 'saws', br: 'life', name: 'Thermal saws', act: 1, req: (s) => done(s, 'ice'), cost: { data: 180 }, mult: { ice: 0.5 }, text: 'Ice +50%.' },
+    { id: 'tandem', br: 'crew', name: 'Tandem cradles', act: 1, needs: ['firmware'], req: (s) => done(s, 'fab'), cost: { data: 240, alloy: 200 }, text: 'Room for 3 more drones.' },
+    { id: 'microfab', br: 'ind', name: 'Microfabrication', act: 1, needs: ['arc'], req: (s) => done(s, 'fab'), cost: { data: 260, circuits: 10 }, mult: { fab: 0.5 }, text: 'Circuits +50%.' },
+    { id: 'rails', br: 'ind', name: 'Hardpoint rails', act: 1, needs: ['microfab'], cost: { data: 320, circuits: 40 }, text: 'One more module slot on the hull.' },
+    { id: 'heat', br: 'pow', name: 'Heat recovery', act: 1, needs: ['routing'], req: (s) => done(s, 'life'), cost: { data: 350, circuits: 20 }, text: 'All power draw 25% lower.' },
+    { id: 'hive', br: 'crew', name: 'Hive protocols', act: 1, needs: ['tandem'], excl: 'crewDoc', req: (s) => done(s, 'life'), cost: { data: 380 }, mult: { drone: 0.35 }, text: 'Drones work 35% harder as one mind. Colonists find them unsettling: morale -10%.' },
+    { id: 'minds', br: 'crew', name: 'Individual minds', act: 1, needs: ['tandem'], excl: 'crewDoc', req: (s) => done(s, 'life'), cost: { data: 380 }, mult: { drone: 0.1 }, text: 'Drones +10%, away teams bring back 50% more, colonists like them: morale +10%.' },
+    { id: 'reactorTheory', br: 'pow', name: 'Reactor theory', act: 1, needs: ['heat'], cost: { data: 350, circuits: 30 }, text: 'Needed to restore the reactor.', key: true },
+    { id: 'biometrics', br: 'life', name: 'Sleeper biometrics', act: 1, needs: ['saws'], req: (s) => done(s, 'cryo'), cost: { data: 420 }, mult: { archive: 0.25, ice: 0.25 }, text: 'Data and ice +25%. Ward learns the sleepers by heart.' },
+    { id: 'magnet', br: 'ind', name: 'Magnetic salvage', act: 1, needs: ['microfab'], req: (s) => done(s, 'cryo'), cost: { data: 500, alloy: 600 }, mult: { salvage: 0.6, smelt: 0.25 }, text: 'Salvage +60%, smelters +25%.' },
+    { id: 'fission', br: 'pow', name: 'Fission stacks', act: 1, needs: ['reactorTheory'], excl: 'powerDoc', req: (s) => done(s, 'reactor'), cost: { data: 550, circuits: 60 }, mult: { reactor: 0.7 }, text: 'Reactor cells +70%. A few big sources.' },
+    { id: 'breeder', br: 'pow', name: 'Breeder cells', act: 1, needs: ['reactorTheory'], excl: 'powerDoc', req: (s) => done(s, 'reactor'), cost: { data: 550, circuits: 60 }, mult: { cell: 1.5, line: 0.5 }, text: 'Fuel cells +150%, linemen +50%. Many small sources.' },
+    { id: 'starcharts', br: 'nav', name: 'Star charts', act: 1, needs: ['deep'], req: (s) => done(s, 'reactor'), cost: { data: 700, circuits: 100 }, text: 'Needed to restore the bridge.', key: true },
+    { id: 'fold', br: 'nav', name: 'Fold mathematics', act: 1, needs: ['starcharts'], req: (s) => done(s, 'bridge'), cost: { data: 1000, circuits: 180 }, text: 'Needed to light the fold drive.', key: true },
+    { id: 'refine1', br: 'sci', name: 'Refinement', act: 1, needs: ['deep'], req: (s) => done(s, 'cryo'), repeat: true, grow: 1.7, cost: { data: 600 }, text: 'All production +4% per level.' },
+    // stars era (survey data)
+    { id: 'cargo', br: 'ind', name: 'Cargo spine', act: 2, req: (s) => done(s, 'sensor'), cost: { survey: 120 }, text: 'Unlocks cargo pods: huge storage for ship resources.' },
+    { id: 'foldA', br: 'nav', name: 'Fold calibration', act: 2, req: (s) => done(s, 'sensor'), cost: { survey: 150 }, text: 'Fold range reaches the second ring.', key: true },
+    { id: 'deepscan', br: 'sci', name: 'Deep scanning', act: 2, req: (s) => done(s, 'sensor'), cost: { survey: 220 }, mult: { sensor: 0.5 }, text: 'Survey data +50%.' },
+    { id: 'bold', br: 'nav', name: 'Bold folds', act: 2, needs: ['foldA'], excl: 'navDoc', cost: { survey: 250 }, text: 'Folds cost half as much and probes fly 30% faster.' },
+    { id: 'careful', br: 'nav', name: 'Careful charts', act: 2, needs: ['foldA'], excl: 'navDoc', cost: { survey: 250 }, mult: { sensor: 0.5 }, text: 'Survey data +50% and away teams finish 25% sooner.' },
+    { id: 'probeauto', br: 'nav', name: 'Probe autonomy', act: 2, req: (s) => done(s, 'probebay'), cost: { survey: 260 }, text: 'Probes travel twice as fast.' },
+    { id: 'kits', br: 'nav', name: 'Field kits', act: 2, req: (s) => done(s, 'probebay'), cost: { survey: 280, alloy: 1500 }, text: 'Away teams bring back 25% more.' },
+    { id: 'skimtune', br: 'ind', name: 'Skimmer tuning', act: 2, req: (s) => claimedAny(s, 'giant'), cost: { survey: 300 }, mult: { deut: 0.5 }, text: 'Deuterium +50%.' },
+    { id: 'crawltune', br: 'ind', name: 'Crawler tuning', act: 2, req: (s) => claimedAny(s, 'belt'), cost: { survey: 400 }, mult: { metal: 0.5 }, text: 'Rare metals +50%.' },
+    { id: 'outauto', br: 'ind', name: 'Outpost automation', act: 2, needs: ['skimtune', 'crawltune'], cost: { survey: 700, circuits: 400 }, mult: { outpost: 0.5 }, text: 'Every outpost +50%.' },
+    { id: 'shielding', br: 'pow', name: 'Radiation shielding', act: 2, needs: ['foldA'], cost: { survey: 600, metal: 300 }, text: 'Needed to build the shield ring.', key: true },
+    { id: 'hull2', br: 'ind', name: 'Modular hull', act: 2, needs: ['rails'], req: (s) => done(s, 'shield'), cost: { survey: 900, metal: 500 }, text: 'One more module slot on the hull.' },
+    { id: 'foldB', br: 'nav', name: 'Fold harmonics', act: 2, needs: ['foldA'], req: (s) => !!s.sites.buoy2, cost: { survey: 800, deut: 300 }, text: 'Fold range reaches the third ring.', key: true },
+    { id: 'geneseq', br: 'life', name: 'Gene sequencing', act: 2, req: (s) => s.r.samples > 0 || done(s, 'genelab'), cost: { survey: 700, samples: 60 }, text: 'Needed to build the gene lab.', key: true },
+    { id: 'xenobio', br: 'life', name: 'Xenobiology', act: 2, needs: ['geneseq'], cost: { survey: 900, samples: 120 }, mult: { samples: 0.5, med: 0.25 }, text: 'Samples +50%, medicine +25%.' },
+    { id: 'exotic', br: 'sci', name: 'Exotic physics', act: 2, needs: ['shielding'], req: (s) => !!s.sites.wreck, cost: { survey: 1200, exotics: 10 }, mult: { exotics: 0.6 }, text: 'Exotics +60%.' },
+    { id: 'foldC', br: 'nav', name: 'Long fold', act: 2, needs: ['foldB'], req: (s) => !!s.sites.wreck, cost: { survey: 1500, exotics: 15 }, text: 'Fold range reaches the new world.', key: true },
+    { id: 'landerTech', br: 'nav', name: 'Lander design', act: 2, needs: ['foldC'], req: (s) => done(s, 'hangar2'), cost: { survey: 2000, exotics: 30 }, text: 'Needed to build the lander bay.', key: true },
+    { id: 'refine2', br: 'sci', name: 'Survey refinement', act: 2, needs: ['deepscan'], repeat: true, grow: 1.7, cost: { survey: 800 }, text: 'All production +4% per level.' },
+    // colony era (knowledge)
+    { id: 'laws', br: 'soc', name: 'Charter of laws', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 150 }, text: 'Unlocks colony laws, which change how everyone lives and works.' },
+    { id: 'rotation', br: 'life', name: 'Crop rotation', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 200 }, mult: { food: 0.4 }, text: 'Food +40%.' },
+    { id: 'tools', br: 'ind', name: 'Hand tools', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 250 }, mult: { timber: 0.4, stone: 0.4 }, text: 'Timber and stone +40%.' },
+    { id: 'communal', br: 'soc', name: 'Communal stores', act: 3, needs: ['laws'], excl: 'colonyDoc', cost: { knowledge: 350 }, mult: { food: 0.3, med: 0.2 }, text: 'Food +30%, medicine +20%. Everyone eats from one pot.' },
+    { id: 'guilds', br: 'soc', name: 'Guild workshops', act: 3, needs: ['laws'], excl: 'colonyDoc', cost: { knowledge: 350 }, mult: { timber: 0.4, stone: 0.4, know: 0.15 }, text: 'Timber and stone +40%, knowledge +15%. Crafts pass down.' },
+    { id: 'masonry', br: 'ind', name: 'Masonry', act: 3, needs: ['tools'], cost: { knowledge: 400 }, text: 'Unlocks stone houses for 60.' },
+    { id: 'remedies', br: 'life', name: 'Remedies', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 500 }, mult: { med: 0.5 }, text: 'Medicine +50%.' },
+    { id: 'schooling', br: 'soc', name: 'Schooling', act: 3, req: (s) => done(s, 'wave1'), cost: { knowledge: 600 }, mult: { know: 0.5 }, text: 'Knowledge +50%.' },
+    { id: 'aqueducts', br: 'life', name: 'Aqueducts', act: 3, needs: ['rotation', 'masonry'], cost: { knowledge: 700, stone: 1500 }, mult: { food: 0.3 }, text: 'Food +30%. Water reaches every field.' },
+    { id: 'festivals', br: 'soc', name: 'Festivals', act: 3, needs: ['schooling'], req: (s) => done(s, 'memorial'), cost: { knowledge: 800 }, text: 'Morale +10%.' },
+    { id: 'civil', br: 'ind', name: 'Civil engineering', act: 3, needs: ['masonry'], cost: { knowledge: 900 }, text: 'Every home holds 30% more people.' },
+    { id: 'vaccines', br: 'life', name: 'Vaccines', act: 3, needs: ['remedies'], cost: { knowledge: 1000, samples: 200 }, mult: { med: 0.5 }, text: 'Medicine +50%, morale +5%.' },
+    { id: 'geothermal', br: 'pow', name: 'Geothermal', act: 3, needs: ['tools'], req: (s) => done(s, 'harvest'), cost: { knowledge: 1200 }, text: 'Unlocks geothermal taps.' },
+    { id: 'press2', br: 'soc', name: 'Printing press', act: 3, needs: ['schooling'], cost: { knowledge: 1400 }, mult: { know: 0.5 }, text: 'Knowledge +50%.' },
+    { id: 'docks', br: 'ind', name: 'Orbital docks', act: 3, needs: ['hull2'], req: (s) => done(s, 'landing'), cost: { knowledge: 1500, metal: 2000 }, text: 'One more module slot on the hull.' },
+    { id: 'lift', br: 'ind', name: 'Orbital lift', act: 3, needs: ['docks'], req: (s) => done(s, 'child'), cost: { knowledge: 2500, circuits: 1000 }, mult: { salvage: 1, smelt: 1, fab: 1 }, text: 'The ship\'s machines work twice as hard.' },
+    { id: 'arkDesign', br: 'nav', name: 'Seed ark design', act: 3, needs: ['press2'], req: (s) => done(s, 'ward'), cost: { knowledge: 5000 }, text: 'Needed to build the ark foundry.', key: true },
+    { id: 'refine3', br: 'sci', name: 'Colony refinement', act: 3, needs: ['schooling'], repeat: true, grow: 1.6, cost: { knowledge: 1000 }, text: 'All production +4% per level.' },
+    // path upgrades
+    { id: 'overclock', br: 'path', name: 'Overclocking', act: 1, path: 'forge', req: pathReq('forge', (s) => done(s, 'foundry')), cost: { data: 120, alloy: 80 }, mult: { salvage: 0.3, smelt: 0.3, ice: 0.3, fab: 0.3 }, text: 'Machines +30%, power draw +20%.' },
+    { id: 'arcForge', br: 'path', name: 'Arc forge', act: 1, path: 'forge', req: pathReq('forge', (s) => done(s, 'fab')), cost: { data: 300, circuits: 40 }, text: 'Unlocks the arc forge: alloy in bulk.' },
+    { id: 'quillRig', br: 'path', name: 'Quill\'s rig', act: 1, path: 'forge', req: pathReq('forge', (s) => done(s, 'cryo')), cost: { data: 450, circuits: 80 }, text: 'One more module slot on the hull.' },
+    { id: 'latticeF', br: 'path', name: 'Fusion lattice', act: 2, path: 'forge', req: pathReq('forge', (s) => done(s, 'reactor')), cost: { data: 600, circuits: 120 }, mult: { reactor: 1 }, text: 'Reactor cells +100%.' },
+    { id: 'swarmF', br: 'path', name: 'Skimmer swarms', act: 2, path: 'forge', req: pathReq('forge', (s) => claimedAny(s, 'giant')), cost: { survey: 400 }, mult: { deut: 1, metal: 0.5 }, text: 'Deuterium +100%, rare metals +50%.' },
+    { id: 'mechfarm', br: 'path', name: 'Machine farming', act: 3, path: 'forge', req: pathReq('forge', (s) => done(s, 'landing')), cost: { knowledge: 400 }, mult: { food: 0.5, timber: 0.3, stone: 0.3 }, text: 'Food +50%, timber and stone +30%.' },
+    { id: 'insight', br: 'path', name: 'Insight engine', act: 1, path: 'survey', req: pathReq('survey', (s) => done(s, 'archive')), cost: { data: 70 }, mult: { archive: 1 }, text: 'Archive nodes and archivists +100%.' },
+    { id: 'bellNotes', br: 'path', name: 'Bell\'s notebooks', act: 1, path: 'survey', req: pathReq('survey', (s) => done(s, 'fab')), cost: { data: 250 }, text: 'Switch any either-or research choice for free.' },
+    { id: 'predict', br: 'path', name: 'Predictive folds', act: 2, path: 'survey', req: pathReq('survey', (s) => done(s, 'drive')), cost: { data: 800 }, text: 'Folds cost half as much.' },
+    { id: 'baseline', br: 'path', name: 'Long-baseline sensors', act: 2, path: 'survey', req: pathReq('survey', (s) => done(s, 'sensor')), cost: { survey: 150 }, mult: { sensor: 1 }, text: 'Survey data +100%.' },
+    { id: 'fastprobe', br: 'path', name: 'Fast probes', act: 2, path: 'survey', req: pathReq('survey', (s) => done(s, 'probebay')), cost: { survey: 200 }, text: 'Probes and away teams take half the time.' },
+    { id: 'fieldlab', br: 'path', name: 'Field labs', act: 3, path: 'survey', req: pathReq('survey', (s) => done(s, 'landing')), cost: { knowledge: 300 }, mult: { know: 1, med: 0.3 }, text: 'Knowledge +100%, medicine +30%.' },
+    { id: 'choir', br: 'path', name: 'Drone choir', act: 1, path: 'kin', req: pathReq('kin', (s) => done(s, 'archive')), cost: { data: 90 }, text: 'Each job gets 2% better per drone in it, up to +40%.' },
+    { id: 'berths', br: 'path', name: 'Spare berths', act: 1, path: 'kin', req: pathReq('kin', (s) => done(s, 'life')), cost: { data: 300, ice: 200 }, text: 'Room for 6 more drones.' },
+    { id: 'mossFiles', br: 'path', name: 'Moss\'s files', act: 1, path: 'kin', req: pathReq('kin', (s) => done(s, 'cryo')), cost: { data: 400 }, text: 'Every 10 drones add 2% to all production.' },
+    { id: 'steady', br: 'path', name: 'Steady hands', act: 2, path: 'kin', req: pathReq('kin', (s) => done(s, 'drive')), cost: { data: 700 }, text: 'Away teams take half the time and bring back 50% more.' },
+    { id: 'bedside', br: 'path', name: 'Bedside manner', act: 3, path: 'kin', req: pathReq('kin', (s) => done(s, 'genelab') || done(s, 'landing')), cost: { survey: 500 }, text: 'Waking a wave costs 40% less medicine.' },
+    { id: 'kinship', br: 'path', name: 'Kinship', act: 3, path: 'kin', req: pathReq('kin', (s) => done(s, 'wave1')), cost: { knowledge: 400 }, text: 'Morale +20%.' }
   ];
 
   // ---------------------------------------------------------------- projects (decks, modules, milestones)
@@ -328,8 +368,245 @@
     { id: 'longwatch', name: 'Long watch', cost: 20, text: 'The ship catches up 48 hours of time away instead of 24.' },
     { id: 'charted', name: 'Charted drift', cost: 40, text: 'Every system in the first ring starts scouted.' },
     { id: 'seedstock', name: 'Seed stock', cost: 30, text: 'Colony food +25%.' },
-    { id: 'twin', name: 'Twin paths', cost: 60, text: 'Walk two paths at once in every run.' }
+    { id: 'twin', name: 'Twin paths', cost: 60, text: 'Walk two paths at once in every run.' },
+    { id: 'wider', name: 'Wider choice', cost: 20, text: 'Choose your ark condition from four instead of three.' },
+    { id: 'hardpoint', name: 'Spare hardpoint', cost: 35, text: 'One extra hull module slot in every run.' },
+    { id: 'archive2', name: 'Ward remembers', cost: 45, text: 'Start every run with 3 levels of Refinement.' }
   ];
+
+  // ---------------------------------------------------------------- hull modules (loadout)
+  // Slots are few, modules are many: what you install shapes the run.
+  const MODULES = [
+    { id: 'overrig', name: 'Overclock rig', req: (s) => done(s, 'foundry'), cost: { alloy: 150, circuits: 0 }, mult: { salvage: 0.5 }, text: 'Salvage +50%, power draw +10%.' },
+    { id: 'recycler', name: 'Recycler', req: (s) => done(s, 'foundry'), cost: { alloy: 200 }, mult: { smelt: 0.35 }, text: 'Smelters +35%.' },
+    { id: 'cryobat', name: 'Cryo battery', req: (s) => done(s, 'ice'), cost: { alloy: 250, ice: 200 }, text: 'Power storage doubled, fuel cells +25%.' },
+    { id: 'dronefab', name: 'Drone foundry', req: (s) => done(s, 'hangar') && done(s, 'foundry'), cost: { alloy: 300 }, text: 'Drones reboot three times as fast, +2 berths.' },
+    { id: 'siphon', name: 'Data siphon', req: (s) => done(s, 'archive') && done(s, 'foundry'), cost: { alloy: 250 }, mult: { archive: 0.5, sensor: 0.25 }, text: 'Data +50%, survey data +25%.' },
+    { id: 'icerefine', name: 'Ice refinery', req: (s) => done(s, 'ice'), cost: { alloy: 300 }, mult: { ice: 0.6 }, text: 'Ice +60%.' },
+    { id: 'loom', name: 'Circuit loom', req: (s) => done(s, 'fab'), cost: { alloy: 500, circuits: 50 }, mult: { fab: 0.5 }, text: 'Circuits +50%.' },
+    { id: 'cargobay', name: 'Cargo bay', req: (s) => done(s, 'spine') && done(s, 'foundry'), cost: { alloy: 300 }, text: 'All storage +35%.' },
+    { id: 'array', name: 'Long-range array', req: (s) => done(s, 'sensor'), cost: { alloy: 1500, circuits: 300 }, mult: { sensor: 0.6 }, text: 'Survey data +60%, probes 25% faster.' },
+    { id: 'scoop', name: 'Fuel scoop', req: (s) => done(s, 'drive'), cost: { alloy: 1200, circuits: 200 }, mult: { deut: 0.7 }, text: 'Deuterium +70%.' },
+    { id: 'hammer', name: 'Ore hammer', req: (s) => claimedAny(s, 'belt'), cost: { alloy: 2000, metal: 200 }, mult: { metal: 0.6 }, text: 'Rare metals +60%.' },
+    { id: 'teamkit', name: 'Away-team bay', req: (s) => done(s, 'probebay'), cost: { alloy: 2000, circuits: 300 }, text: 'Away teams finish 30% sooner and bring back 25% more.' },
+    { id: 'lens', name: 'Exotic lens', req: (s) => s.r.exotics > 0 || claimedAny(s, 'red'), cost: { metal: 1500, circuits: 800 }, mult: { exotics: 0.7 }, text: 'Exotics +70%.' },
+    { id: 'medbay', name: 'Medbay', req: (s) => done(s, 'genelab') || done(s, 'landing'), cost: { alloy: 3000, circuits: 500 }, mult: { med: 0.5 }, text: 'Medicine +50%, waking waves cost 20% less medicine.' },
+    { id: 'agrilab', name: 'Agri-lab', req: (s) => done(s, 'landing'), cost: { alloy: 3000, samples: 200 }, mult: { food: 0.4 }, text: 'Food +40%.' },
+    { id: 'mill', name: 'Orbital mill', req: (s) => done(s, 'landing'), cost: { alloy: 4000, metal: 500 }, mult: { timber: 0.5, stone: 0.5 }, text: 'Timber and stone +50%.' },
+    { id: 'beaconlink', name: 'Ward relay', req: (s) => done(s, 'landing'), cost: { circuits: 2000 }, mult: { know: 0.5 }, text: 'Knowledge +50%.' }
+  ];
+  const MOD = Object.fromEntries(MODULES.map((x) => [x.id, x]));
+  function slots(s) {
+    let n = 0;
+    for (const id of ['foundry', 'life', 'reactor', 'bridge', 'shield', 'landing']) if (done(s, id)) n++;
+    for (const id of ['rails', 'hull2', 'docks', 'quillRig']) if (has(s, id)) n++;
+    if (hasTrait(s, 'scrapyard')) n++;
+    n += s.legacy.perks.hardpoint || 0;
+    return n;
+  }
+  const hasMod = (s, id) => (s.mods || []).includes(id);
+  function modCost(s, m) {
+    const out = {}; const f = Math.pow(1.6, s.modSwaps || 0) * (onPath(s, 'forge') ? 0.75 : 1);
+    for (const r in m.cost) if (m.cost[r]) out[r] = Math.ceil(m.cost[r] * Math.min(f, 6));
+    return out;
+  }
+  function install(s, id) {
+    const m = MOD[id];
+    if (!m || hasMod(s, id) || (s.mods || []).length >= slots(s) || !reqOk(s, m)) return false;
+    const c = modCost(s, m);
+    if (!canAfford(s, c)) return false;
+    pay(s, c); s.mods = (s.mods || []).concat([id]); s.modSwaps = (s.modSwaps || 0) + 1;
+    addLog(s, m.name + ' installed on the hull.');
+    return true;
+  }
+  function uninstall(s, id) {
+    if (!hasMod(s, id)) return false;
+    s.mods = s.mods.filter((x) => x !== id);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- colony laws (one per category, change with a cooldown)
+  const LAWS = [
+    { cat: 'Work', opts: [
+      { id: 'longshifts', name: 'Long shifts', text: 'Colonists produce 20% more. Morale -15%.' },
+      { id: 'restdays', name: 'Rest days', text: 'Morale +15%. Colonists produce 5% less.' }] },
+    { cat: 'Food', opts: [
+      { id: 'rationing', name: 'Rationing', text: 'Colonists eat 25% less. Morale -10%.' },
+      { id: 'feasts', name: 'Shared feasts', text: 'Morale +20%. Colonists eat 30% more.' }] },
+    { cat: 'Growth', opts: [
+      { id: 'opendoors', name: 'Open doors', text: 'Waking a wave costs 30% less food and power.' },
+      { id: 'gentlewake', name: 'Careful waking', text: 'Waking a wave costs 30% less medicine.' }] },
+    { cat: 'Learning', opts: [
+      { id: 'apprentice', name: 'Apprenticeships', text: 'Knowledge +30%, timber and stone +10%.' },
+      { id: 'freehours', name: 'Free hours', text: 'Morale +10%, knowledge +10%.' }] }
+  ];
+  const LAW = {}; for (const c of LAWS) for (const o of c.opts) LAW[o.id] = Object.assign({ cat: c.cat }, o);
+  const hasLaw = (s, id) => !!s.laws && Object.values(s.laws).includes(id);
+  const LAW_COOLDOWN = 300;
+  function setLaw(s, cat, id) {
+    if (!has(s, 'laws')) return false;
+    if ((s.played - (s.lawT || -1e9)) < LAW_COOLDOWN) return false;
+    s.laws = s.laws || {};
+    if (id && (!LAW[id] || LAW[id].cat !== cat)) return false;
+    if ((s.laws[cat] || null) === (id || null)) return false;
+    if (id) s.laws[cat] = id; else delete s.laws[cat];
+    s.lawT = s.played;
+    addLog(s, id ? 'New law: ' + LAW[id].name + '.' : 'The ' + cat.toLowerCase() + ' law was repealed.');
+    return true;
+  }
+
+  // ---------------------------------------------------------------- ark conditions (pick one at the start of each new run)
+  const TRAITS = [
+    { id: 'richwreck', name: 'Rich wreckage', text: 'Scrap +50%, but one fewer drone berth.' },
+    { id: 'coldcore', name: 'Cold core', text: 'Ice +100%, power output -15%.' },
+    { id: 'ghostcrew', name: 'Ghost crew', text: 'Start with 3 drones awake. Research costs 15% more.' },
+    { id: 'oldcharts', name: 'Old charts', text: 'The first ring starts scouted. Folds cost 25% more.' },
+    { id: 'hardy', name: 'Hardy sleepers', text: 'Colony morale +15%. Waking waves costs 20% more food.' },
+    { id: 'hotfabs', name: 'Hot fabricators', text: 'Circuits +50%, alloy -15%.' },
+    { id: 'signals', name: 'Noisy sky', text: 'Signals and events come twice as often.' },
+    { id: 'archivist', name: 'Intact archive', text: 'Data +50%, scrap -15%.' },
+    { id: 'bighangar', name: 'Big hangar', text: '+4 drone berths, power draw +10%.' },
+    { id: 'scrapyard', name: 'Scrapyard hull', text: 'One extra module slot. Storage -20%.' },
+    { id: 'fertile', name: 'Fertile manifest', text: 'Food +40%, knowledge -10%.' },
+    { id: 'swift', name: 'Swift drive', text: 'Away teams and probes 30% faster, deuterium -20%.' }
+  ];
+  const TRAIT = Object.fromEntries(TRAITS.map((x) => [x.id, x]));
+  const hasTrait = (s, id) => (s.traits || []).includes(id);
+  function offerTraits(s) {
+    const pool = TRAITS.map((t) => t.id);
+    const n = s.legacy.perks.wider ? 4 : 3;
+    const out = [];
+    while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    s.traitOffer = out;
+  }
+  function chooseTrait(s, id) {
+    if (!s.traitOffer || !s.traitOffer.includes(id)) return false;
+    s.traits = (s.traits || []).concat([id]); s.traitOffer = null;
+    if (id === 'ghostcrew') s.drones += 3;
+    if (id === 'oldcharts') SYSTEMS.filter((x) => x.ring === 1).forEach((x) => { s.star.known[x.id] = 1; });
+    addLog(s, 'Ark condition: ' + TRAIT[id].name + '. ' + TRAIT[id].text);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- signals (random events with choices)
+  // when(s): can it show now. Each option: cost, gain, buff {mult, dur, name}, text.
+  const EVENTS = [
+    { id: 'meteor', when: (s) => done(s, 'spine') && !done(s, 'drive'), title: 'Debris storm', text: 'A cloud of wreckage is drifting across the hull.',
+      opts: [{ label: 'Catch what you can', gain: { scrap: 'cap12' }, text: 'Drones net a quarter of a hold of scrap.' }, { label: 'Shields up', cost: { power: 'cap10' }, buff: { mult: { salvage: 0.5 }, dur: 600, name: 'Clean hull' }, text: 'Salvage +50% for 10 minutes.' }] },
+    { id: 'cache', when: (s) => done(s, 'hangar') && !done(s, 'drive'), title: 'Sealed locker', text: 'A drone finds a locker no one has opened since launch.',
+      opts: [{ label: 'Pry it open', gain: { scrap: 'cap20', power: 'cap10' }, text: 'Spare parts and a charged cell.' }, { label: 'Leave it for Ward', gain: { data: 'cap15' }, text: 'It holds a crewman\'s private journal.' }] },
+    { id: 'ghost', when: (s) => done(s, 'archive') && !done(s, 'drive'), title: 'A voice in the vents', text: 'Ward hears a recording looping somewhere aft.',
+      opts: [{ label: 'Trace it', buff: { mult: { archive: 1 }, dur: 600, name: 'Old recording' }, text: 'Data +100% for 10 minutes.' }, { label: 'Ignore it', text: 'The voice fades.' }] },
+    { id: 'surge', when: (s) => done(s, 'reactor') && !done(s, 'landing'), title: 'Reactor surge', text: 'The core spikes. Ward can vent it or ride it.',
+      opts: [{ label: 'Ride the surge', buff: { mult: { all: 0.25 }, dur: 300, name: 'Surge' }, text: 'Everything +25% for 5 minutes.' }, { label: 'Vent safely', gain: { power: 'cap25' }, text: 'Bank half a store of power.' }] },
+    { id: 'frozen', when: (s) => done(s, 'ice'), title: 'Frozen pocket', text: 'Cutters break into a sealed tank of clean ice.',
+      opts: [{ label: 'Harvest it', gain: { ice: 'cap17' }, text: 'Fill a third of the ice hold.' }, { label: 'Study it', gain: { data: 'cap10' }, text: 'The ice holds old samples.' }] },
+    { id: 'drifter', when: (s) => done(s, 'drive') && !done(s, 'landing'), title: 'Tumbling derelict', text: 'An old cargo hauler crosses your path.',
+      opts: [{ label: 'Board it', gain: { alloy: 'cap10', circuits: 'cap7' }, text: 'Alloy and circuits from its hold.' }, { label: 'Scan it', gain: { survey: 'cap20' }, text: 'Its logs hold charts of the Drift.' }] },
+    { id: 'flare', when: (s) => done(s, 'sensor') && !done(s, 'landing'), title: 'Stellar flare', text: 'A nearby star throws off a burst of charged particles.',
+      opts: [{ label: 'Fly into it', buff: { mult: { sensor: 1, exotics: 0.5 }, dur: 600, name: 'Flare readings' }, text: 'Survey data +100%, exotics +50% for 10 minutes.' }, { label: 'Shelter', text: 'Nothing happens.' }] },
+    { id: 'whale', when: (s) => done(s, 'probebay'), title: 'Something huge', text: 'A probe catches a slow, enormous shape moving between stars.',
+      opts: [{ label: 'Follow it', gain: { survey: 'cap30', samples: 'cap10' }, text: 'Whatever it is, it leaves a trail of data.' }, { label: 'Let it go', buff: { mult: { all: 0.1 }, dur: 900, name: 'Wonder' }, text: 'The crew is in a good mood: everything +10% for 15 minutes.' }] },
+    { id: 'trader', when: (s) => done(s, 'tanks'), title: 'Fuel cache', text: 'A buoy from the Lantern\'s era still holds fuel.',
+      opts: [{ label: 'Drain it', gain: { deut: 'cap20' }, text: 'Deuterium for the drive.' }, { label: 'Leave it as a marker', buff: { mult: { deut: 0.5 }, dur: 900, name: 'Waymarker' }, text: 'Deuterium +50% for 15 minutes.' }] },
+    { id: 'storm', when: (s) => done(s, 'landing') && s.pop > 0, title: 'Valley storm', text: 'A storm is coming down the valley.',
+      opts: [{ label: 'Shelter everyone', buff: { mult: { food: -0.3, timber: -0.3 }, dur: 300, name: 'Sheltering' }, text: 'Food and timber -30% for 5 minutes, but no harm done.' }, { label: 'Harvest early', gain: { food: 'cap15' }, buff: { mult: { all: -0.1 }, dur: 300, name: 'Storm damage' }, text: 'Bring in a big harvest, then repair: everything -10% for 5 minutes.' }] },
+    { id: 'aurora', when: (s) => done(s, 'landing') && s.pop > 0, title: 'Aurora', text: 'The sky lights up green and violet. Nobody can work.',
+      opts: [{ label: 'Call a holiday', buff: { mult: { morale: 0.2 }, dur: 600, name: 'Holiday' }, text: 'Morale +20% for 10 minutes.' }, { label: 'Keep working', gain: { knowledge: 'cap10' }, text: 'The teachers use it as a lesson.' }] },
+    { id: 'mats', when: (s) => done(s, 'landing') && s.pop > 0, title: 'The mats are moving', text: 'The native mats are crawling toward the fields.',
+      opts: [{ label: 'Study them', gain: { samples: 'cap15', knowledge: 'cap7' }, text: 'Samples and knowledge.' }, { label: 'Make room for them', buff: { mult: { food: 0.3 }, dur: 900, name: 'Living soil' }, text: 'They enrich the soil: food +30% for 15 minutes.' }] },
+    { id: 'newborn', when: (s) => done(s, 'child'), title: 'A baby boom', text: 'Many families are expecting at once.',
+      opts: [{ label: 'Build a nursery', cost: { timber: 'cap7', stone: 'cap7' }, buff: { mult: { morale: 0.15 }, dur: 1200, name: 'Nursery' }, text: 'Morale +15% for 20 minutes.' }, { label: 'Carry on', text: 'Life goes on.' }] }
+  ];
+  const EVT = Object.fromEntries(EVENTS.map((x) => [x.id, x]));
+  function eventInterval(s) { return (hasTrait(s, 'signals') ? 0.5 : 1) * (240 + Math.random() * 300); }
+  // call from the live page only, not during catch-up
+  function maybeEvent(s) {
+    if (s.event && s.played > s.event.until) s.event = null;
+    if (s.event) return null;
+    if (!s.nextEvent) { s.nextEvent = s.played + eventInterval(s); return null; }
+    if (s.played < s.nextEvent) return null;
+    const pool = EVENTS.filter((e) => e.when(s) && e.id !== s.lastEvent);
+    s.nextEvent = s.played + eventInterval(s);
+    if (!pool.length) return null;
+    const e = pool[Math.floor(Math.random() * pool.length)];
+    s.event = { id: e.id, until: s.played + 600 }; s.lastEvent = e.id;
+    return e;
+  }
+  function resolveAmt(s, v, r) { return typeof v === 'string' && v.startsWith('cap') ? Math.floor(caps(s).res[r] * (+v.slice(3)) / 100) : v; }
+  function eventCost(s, o) { const c = {}; for (const r in (o.cost || {})) c[r] = resolveAmt(s, o.cost[r], r); return c; }
+  function eventGain(s, o) { const g = {}; for (const r in (o.gain || {})) g[r] = resolveAmt(s, o.gain[r], r); return g; }
+  function answerEvent(s, i) {
+    if (!s.event) return null;
+    const e = EVT[s.event.id]; const o = e && e.opts[i];
+    if (!o) return null;
+    const c = eventCost(s, o);
+    if (!canAfford(s, c)) return null;
+    pay(s, c);
+    const g = eventGain(s, o); const cp = caps(s).res;
+    for (const r in g) s.r[r] = Math.min(cp[r], s.r[r] + g[r]);
+    if (o.buff) s.buffs = (s.buffs || []).filter((b) => b.until > s.played).concat([{ mult: o.buff.mult, until: s.played + o.buff.dur, name: o.buff.name }]);
+    s.event = null;
+    addLog(s, e.title + ': ' + o.label + '. ' + o.text);
+    s.stats.events = (s.stats.events || 0) + 1;
+    return { e, o, g };
+  }
+
+  // ---------------------------------------------------------------- milestones (kept forever, each +1% to everything)
+  const totalBuilt = (s) => Object.values(s.b).reduce((a, x) => a + x, 0);
+  const techCount = (s) => Object.keys(s.tech).length;
+  const DEEDS = [
+    { id: 'tap10', name: 'First light', text: 'Salvage by hand 10 times.', at: (s) => s.taps, goal: 10 },
+    { id: 'tap500', name: 'Calloused', text: 'Salvage by hand 500 times.', at: (s) => s.taps, goal: 500 },
+    { id: 'build10', name: 'Tinkerer', text: 'Build 10 machines.', at: totalBuilt, goal: 10 },
+    { id: 'build50', name: 'Engineer', text: 'Build 50 machines.', at: totalBuilt, goal: 50 },
+    { id: 'build200', name: 'Shipwright', text: 'Build 200 machines.', at: totalBuilt, goal: 200 },
+    { id: 'build600', name: 'Architect', text: 'Build 600 machines.', at: totalBuilt, goal: 600 },
+    { id: 'drone1', name: 'Not alone', text: 'Wake your first drone.', at: (s) => s.drones, goal: 1 },
+    { id: 'drone10', name: 'A crew', text: 'Have 10 drones.', at: (s) => s.drones, goal: 10 },
+    { id: 'drone40', name: 'A swarm', text: 'Have 40 drones.', at: (s) => s.drones, goal: 40 },
+    { id: 'drone100', name: 'A hundred hands', text: 'Have 100 drones.', at: (s) => s.drones, goal: 100 },
+    { id: 'deck3', name: 'Lights on', text: 'Restore 3 decks.', at: (s) => DECKS.filter((d) => s.proj[d.id]).length, goal: 3 },
+    { id: 'deck6', name: 'Half a ship', text: 'Restore 6 decks.', at: (s) => DECKS.filter((d) => s.proj[d.id]).length, goal: 6 },
+    { id: 'deck12', name: 'Whole again', text: 'Restore all 12 decks.', at: (s) => DECKS.filter((d) => s.proj[d.id]).length, goal: 12 },
+    { id: 'tech5', name: 'Curious', text: 'Learn 5 ideas.', at: techCount, goal: 5 },
+    { id: 'tech20', name: 'Scholar', text: 'Learn 20 ideas.', at: techCount, goal: 20 },
+    { id: 'tech45', name: 'Sage', text: 'Learn 45 ideas.', at: techCount, goal: 45 },
+    { id: 'choice1', name: 'Decisive', text: 'Make an either-or research choice.', at: (s) => TECH.filter((t) => t.excl && s.tech[t.id]).length, goal: 1 },
+    { id: 'choice5', name: 'Doctrine', text: 'Make 5 either-or research choices.', at: (s) => TECH.filter((t) => t.excl && s.tech[t.id]).length, goal: 5 },
+    { id: 'mod1', name: 'Kitted out', text: 'Install a hull module.', at: (s) => (s.mods || []).length, goal: 1 },
+    { id: 'mod4', name: 'Fully fitted', text: 'Have 4 hull modules installed.', at: (s) => (s.mods || []).length, goal: 4 },
+    { id: 'power1k', name: 'Charged', text: 'Hold 1,000 power.', at: (s) => s.r.power, goal: 1000 },
+    { id: 'power20k', name: 'Thunderhead', text: 'Hold 20,000 power.', at: (s) => s.r.power, goal: 20000 },
+    { id: 'scrap1m', name: 'Mountain of scrap', text: 'Salvage a million scrap in one run.', at: (s) => (s.stats.made && s.stats.made.scrap) || 0, goal: 1e6 },
+    { id: 'alloy100k', name: 'Foundry fire', text: 'Make 100,000 alloy in one run.', at: (s) => (s.stats.made && s.stats.made.alloy) || 0, goal: 1e5 },
+    { id: 'signal3', name: 'Listener', text: 'Answer 3 signals.', at: (s) => s.stats.events || 0, goal: 3 },
+    { id: 'signal15', name: 'Tuned in', text: 'Answer 15 signals.', at: (s) => s.stats.events || 0, goal: 15 },
+    { id: 'fold1', name: 'Underway', text: 'Fold the ship for the first time.', at: (s) => s.stats.folds || 0, goal: 1 },
+    { id: 'fold10', name: 'Wanderer', text: 'Fold 10 times.', at: (s) => s.stats.folds || 0, goal: 10 },
+    { id: 'claim3', name: 'Prospector', text: 'Claim 3 systems.', at: (s) => Object.keys(s.star.claimed).length, goal: 3 },
+    { id: 'claim8', name: 'Lord of the Drift', text: 'Claim 8 systems.', at: (s) => Object.keys(s.star.claimed).length, goal: 8 },
+    { id: 'team5', name: 'Away team', text: 'Bring 5 away teams home.', at: (s) => s.stats.teams || 0, goal: 5 },
+    { id: 'team25', name: 'Expedition leader', text: 'Bring 25 away teams home.', at: (s) => s.stats.teams || 0, goal: 25 },
+    { id: 'lantern', name: 'Lantern bearer', text: 'Hear all three of Abara\'s buoys.', at: (s) => ['buoy1', 'buoy2', 'buoy3'].filter((x) => s.sites[x]).length, goal: 3 },
+    { id: 'land', name: 'Landfall', text: 'Land on the new world.', at: (s) => (done(s, 'landing') ? 1 : 0), goal: 1 },
+    { id: 'pop500', name: 'Village', text: 'Have 500 colonists awake.', at: (s) => s.pop, goal: 500 },
+    { id: 'pop2000', name: 'Town', text: 'Have 2,000 colonists awake.', at: (s) => s.pop, goal: 2000 },
+    { id: 'pop4096', name: 'Everyone home', text: 'Wake all 4,096 sleepers.', at: (s) => s.pop, goal: 4096 },
+    { id: 'law2', name: 'Lawgiver', text: 'Have 2 laws in force.', at: (s) => Object.keys(s.laws || {}).length, goal: 2 },
+    { id: 'morale130', name: 'Joy', text: 'Reach 130% morale.', at: (s) => Math.round(morale(s) * 100), goal: 130 },
+    { id: 'logs10', name: 'Historian', text: 'Find 10 story logs.', at: (s) => Object.keys(s.codex).length, goal: 10 },
+    { id: 'ark1', name: 'Seed ark', text: 'Launch a seed ark.', at: (s) => s.legacy.runs || 0, goal: 1 },
+    { id: 'ark3', name: 'Fleet', text: 'Launch 3 seed arks.', at: (s) => s.legacy.runs || 0, goal: 3 },
+    { id: 'paths3', name: 'Every road', text: 'Found a world on each of the three paths.', at: (s) => new Set((s.legacy.worlds || []).map((w) => w.path)).size, goal: 3 }
+  ];
+  function checkDeeds(s) {
+    const got = [];
+    s.legacy.deeds = s.legacy.deeds || {};
+    for (const d of DEEDS) if (!s.legacy.deeds[d.id] && d.at(s) >= d.goal) { s.legacy.deeds[d.id] = 1; got.push(d); addLog(s, 'Milestone: ' + d.name + '. All production +1%.'); }
+    return got;
+  }
+  const deedCount = (s) => Object.keys((s.legacy && s.legacy.deeds) || {}).length;
 
   // ---------------------------------------------------------------- state
   function newGame(now, legacy, codex) {
@@ -344,32 +621,64 @@
       worldName: '', wreck: null,
       log: [{ t: 0, text: 'Cold. Dark. A single maintenance drone powers up on emergency reserves. Salvage enough scrap to wake the bay.' }],
       played: 0, taps: 0, saved: now || 0, created: now || 0,
-      legacy: legacy || { points: 0, earned: 0, perks: {}, runs: 0, worlds: [] },
-      codex: codex || {}
+      legacy: legacy || { points: 0, earned: 0, perks: {}, runs: 0, worlds: [], deeds: {} },
+      codex: codex || {},
+      mods: [], modSwaps: 0, laws: {}, lawT: -1e9, traits: [], traitOffer: null,
+      event: null, nextEvent: 0, lastEvent: null, buffs: [],
+      stats: { made: {}, events: 0, folds: 0, teams: 0 }
     };
+    if (!s.legacy.deeds) s.legacy.deeds = {};
     const pk = s.legacy.perks;
     if (pk.headstart) { s.proj.bay = 1; s.proj.spine = 1; s.r.scrap = 100; s.b.rig = 3; s.b.cell = 3; }
     if (pk.memory) { s.tech.sort = 1; s.tech.routing = 1; s.tech.compress = 1; }
     if (pk.charted) SYSTEMS.filter((x) => x.ring === 1).forEach((x) => { s.star.known[x.id] = 1; });
+    if (pk.archive2) s.tech.refine1 = 3;
+    if (s.legacy.runs > 0) offerTraits(s);
     return s;
   }
 
   // ---------------------------------------------------------------- multipliers and caps
+  const BOOST = 1.25; // output boost for every 25 of one building
+  const PROJ_SCALE = { 1: 1.3, 2: 2, 3: 2.5 }, TECH_SCALE = { 1: 1, 2: 1.5, 3: 1.6 };
+  const OUTPOSTS = new Set(['skimmer', 'crawler', 'tug', 'tide', 'trap']);
+  const TRAIT_MULT = {
+    richwreck: { salvage: 0.5 }, coldcore: { ice: 1, cell: -0.15, reactor: -0.15, line: -0.15 }, hotfabs: { fab: 0.5, smelt: -0.15 },
+    archivist: { archive: 0.5, salvage: -0.15 }, fertile: { food: 0.4, know: -0.1 }, swift: { deut: -0.2 }
+  };
+  const LAW_MULT = { longshifts: { pop: 0.2 }, restdays: { pop: -0.05 }, apprentice: { know: 0.3, timber: 0.1, stone: 0.1 }, freehours: { know: 0.1 } };
+  function refineLevels(s) { return (s.tech.refine1 || 0) + (s.tech.refine2 || 0) + (s.tech.refine3 || 0); }
   function mults(s) {
-    const m = {};
-    const add = (k, v) => { m[k] = (m[k] || 0) + v; };
-    for (const t of TECH) if (s.tech[t.id] && t.mult) for (const k in t.mult) add(k, t.mult[k]);
-    for (const p of PROJ) if (s.proj[p.id] && p.bonus && p.bonus.mult) for (const k in p.bonus.mult) add(k, p.bonus.mult[k]);
+    const b = {};
+    const add = (k, v) => { b[k] = (b[k] || 0) + v; };
+    const addAll = (o) => { if (o) for (const k in o) add(k, o[k]); };
+    for (const t of TECH) if (s.tech[t.id] && t.mult && !t.repeat) addAll(t.mult);
+    for (const p of PROJ) if (s.proj[p.id] && p.bonus) addAll(p.bonus.mult);
+    for (const id of s.mods || []) if (MOD[id]) addAll(MOD[id].mult);
+    for (const id of s.traits || []) addAll(TRAIT_MULT[id]);
+    for (const id of Object.values(s.laws || {})) addAll(LAW_MULT[id]);
+    for (const x of s.buffs || []) if (x.until > s.played) addAll(x.mult);
+    if (hasMod(s, 'cryobat')) add('cell', 0.25);
     if (onPath(s, 'survey')) add('archive', 0.25);
     if (s.legacy.perks.seedstock) add('food', 0.25);
     if (s.wreck === 'memorial') add('food', 0.25);
-    const out = {};
-    const world = 1 + 0.05 * (s.legacy.worlds || []).length;
-    for (const k in m) out[k] = (1 + m[k]) * world;
-    out._world = world;
-    return out;
+    let all = 1 + 0.01 * deedCount(s) + 0.04 * refineLevels(s) + 0.05 * (s.legacy.worlds || []).length + (b.all || 0);
+    if (has(s, 'applied')) all += 0.01 * techCount(s);
+    if (has(s, 'mossFiles')) all += 0.02 * Math.floor(s.drones / 10);
+    return { b, all: Math.max(0.1, all) };
   }
-  const mul = (m, tag) => m[tag] || m._world || 1;
+  // total output multiplier for one building or job
+  function prodMult(s, m, def) {
+    let f = m.all;
+    const tags = new Set([def.tag, def.id]);
+    if (def.kind) tags.add(def.kind);
+    if (OUTPOSTS.has(def.id)) tags.add('outpost');
+    for (const t of tags) if (t && m.b[t]) f *= Math.max(0, 1 + m.b[t]);
+    if (def.kind === 'drone' && onPath(s, 'kin')) f *= 1.25;
+    if (def.group && s.b[def.id]) f *= Math.pow(BOOST, Math.min(4, Math.floor(s.b[def.id] / 25)));
+    return f;
+  }
+  const mul = (m, tag) => m.all * (1 + (m.b[tag] || 0));
+  function nextBoost(s, b) { const n = s.b[b.id] || 0; return n >= 100 ? 0 : (Math.floor(n / 25) + 1) * 25; }
 
   function caps(s) {
     const c = {};
@@ -386,12 +695,22 @@
       let f = 1;
       if (b.id === 'rack' && has(s, 'compress')) f = 1.5;
       if (b.id === 'node' && has(s, 'deep')) f = 1.5;
+      if (b.id === 'cap' && has(s, 'lattice2')) f = 2;
       if (b.cap) for (const r in b.cap) c[r] += n * b.cap[r] * f;
       if (b.drone) drone += n * b.drone;
       if (b.house) house += n * b.house;
     }
     if (has(s, 'tandem')) drone += 3;
     if (has(s, 'berths')) drone += 6;
+    if (hasMod(s, 'dronefab')) drone += 2;
+    if (hasTrait(s, 'bighangar')) drone += 4;
+    if (hasTrait(s, 'richwreck') && drone > 0) drone -= 1;
+    let sf = 1;
+    if (hasMod(s, 'cargobay')) sf *= 1.35;
+    if (hasTrait(s, 'scrapyard')) sf *= 0.8;
+    if (sf !== 1) for (const r of RES) c[r] = Math.floor(c[r] * sf);
+    if (hasMod(s, 'cryobat')) c.power *= 2;
+    if (has(s, 'civil')) house = Math.floor(house * 1.3);
     return { res: c, drone, house };
   }
   function freeHousing(s) { return caps(s).house - s.pop; }
@@ -401,6 +720,16 @@
     m += Math.min(10, s.b.commons || 0) * 0.04;
     if (has(s, 'festivals')) m += 0.1;
     if (has(s, 'kinship')) m += 0.2;
+    if (has(s, 'hive')) m -= 0.1;
+    if (has(s, 'minds')) m += 0.1;
+    if (has(s, 'vaccines')) m += 0.05;
+    if (hasTrait(s, 'hardy')) m += 0.15;
+    if (hasLaw(s, 'longshifts')) m -= 0.15;
+    if (hasLaw(s, 'restdays')) m += 0.15;
+    if (hasLaw(s, 'rationing')) m -= 0.1;
+    if (hasLaw(s, 'feasts')) m += 0.2;
+    if (hasLaw(s, 'freehours')) m += 0.1;
+    for (const x of s.buffs || []) if (x.until > s.played && x.mult.morale) m += x.mult.morale;
     if (s.wreck === 'memorial') m += 0.05;
     if (s.starving) m -= 0.5;
     return Math.max(0.4, Math.min(1.5, m));
@@ -418,9 +747,13 @@
   }
   function techCost(s, t) {
     const out = {};
+    const lv = t.repeat ? (s.tech[t.id] || 0) : 0;
     for (const r in t.cost) {
-      let v = t.cost[r];
-      if (onPath(s, 'survey') && (r === 'data' || r === 'survey' || r === 'knowledge')) v *= 0.75;
+      let v = t.cost[r] * Math.pow(t.grow || 1, lv) * (TECH_SCALE[t.act] || 1);
+      const sci = r === 'data' || r === 'survey' || r === 'knowledge';
+      if (onPath(s, 'survey') && sci) v *= 0.75;
+      if (has(s, 'theory') && sci) v *= 0.8;
+      if (hasTrait(s, 'ghostcrew') && sci) v *= 1.15;
       out[r] = Math.ceil(v);
     }
     return out;
@@ -428,17 +761,21 @@
   function projCost(s, p) {
     if (p.id === 'wave') return waveCost(s);
     const out = {};
-    let f = 1;
-    if (s.wreck === 'strip' && (p.id === 'lander' || p.id === 'hangar2')) f = 0.6;
+    let f = ['bay', 'spine', 'hangar'].includes(p.id) ? 1 : PROJ_SCALE[p.act] || 1;
+    if (s.wreck === 'strip' && (p.id === 'lander' || p.id === 'hangar2')) f *= 0.6;
     for (const r in p.cost) out[r] = Math.ceil(p.cost[r] * f);
     return out;
   }
   function nextWave(s) { return WAVES[s.wave || 0] || 0; }
   function waveCost(s) {
     const n = nextWave(s);
-    let med = Math.ceil(n * 1.2);
-    if (has(s, 'bedside')) med = Math.ceil(med * 0.6);
-    return { medicine: med, food: n * 8, power: n * 40 };
+    let med = n * 1.2, food = n * 8, power = n * 40;
+    if (has(s, 'bedside')) med *= 0.6;
+    if (hasLaw(s, 'gentlewake')) med *= 0.7;
+    if (hasMod(s, 'medbay')) med *= 0.8;
+    if (hasLaw(s, 'opendoors')) { food *= 0.7; power *= 0.7; }
+    if (hasTrait(s, 'hardy')) food *= 1.2;
+    return { medicine: Math.ceil(med), food: Math.ceil(food), power: Math.ceil(power) };
   }
 
   const canAfford = (s, c) => { for (const r in c) if ((s.r[r] || 0) < c[r] - 1e-9) return false; return true; };
@@ -450,7 +787,9 @@
   const reqText = (s, x) => { if (!x.req) return ''; const v = x.req(s); return typeof v === 'string' ? v : ''; };
   const unlockedBuild = (s, b) => reqOk(s, b);
   const unlockedJob = (s, j) => reqOk(s, j);
-  const unlockedTech = (s, t) => reqOk(s, t);
+  const needsMet = (s, t) => (t.needs || []).every((n) => s.tech[n]);
+  const unlockedTech = (s, t) => reqOk(s, t) && needsMet(s, t);
+  const exclTaken = (s, t) => (t.excl ? TECH.find((x) => x.excl === t.excl && x.id !== t.id && s.tech[x.id]) : null);
   const resVisible = (s, r) => RES_SHOW[r](s);
   function nextDeck(s) { return DECKS.find((d) => !s.proj[d.id]) || null; }
   function act(s) { return done(s, 'lander') ? 3 : done(s, 'drive') ? 2 : 1; }
@@ -488,13 +827,17 @@
     pay(s, c); s.b[id] = (s.b[id] || 0) + 1;
     return true;
   }
+  function switchCost(s, t) { if (has(s, 'bellNotes')) return {}; const c = techCost(s, t); const o = {}; for (const r in c) o[r] = c[r] * 2; return o; }
   function research(s, id) {
     const t = T[id];
-    if (!t || s.tech[id] || !unlockedTech(s, t)) return false;
-    const c = techCost(s, t);
+    if (!t || (s.tech[id] && !t.repeat) || !unlockedTech(s, t)) return false;
+    const other = exclTaken(s, t);
+    const c = other ? switchCost(s, t) : techCost(s, t);
     if (!canAfford(s, c)) return false;
-    pay(s, c); s.tech[id] = 1;
-    addLog(s, 'Research complete: ' + t.name + '. ' + t.text);
+    pay(s, c);
+    if (other) { delete s.tech[other.id]; addLog(s, 'Changed course: ' + other.name + ' set aside for ' + t.name + '.'); }
+    s.tech[id] = t.repeat ? (s.tech[id] || 0) + 1 : 1;
+    addLog(s, 'Research complete: ' + t.name + (t.repeat ? ' level ' + s.tech[id] : '') + '. ' + t.text);
     return true;
   }
   // returns { logs:[...], nameWorld:bool } on success
@@ -573,6 +916,8 @@
   // ---------------------------------------------------------------- star map actions
   function foldCost(s, id) {
     const x = SYS[id]; let f = has(s, 'predict') ? 0.5 : 1;
+    if (has(s, 'bold')) f *= 0.5;
+    if (hasTrait(s, 'oldcharts')) f *= 1.25;
     return { deut: Math.ceil(30 * x.ring * f), power: Math.ceil(300 * x.ring * f) };
   }
   function sysOpen(s, id) {
@@ -593,7 +938,7 @@
     if (canFold(s, id) !== true) return false;
     const c = foldCost(s, id);
     if (!canAfford(s, c)) return false;
-    pay(s, c); s.star.loc = id;
+    pay(s, c); s.star.loc = id; s.stats.folds = (s.stats.folds || 0) + 1;
     addLog(s, 'Folded to ' + sysName(s, id) + '. ' + SYS[id].kind + '.');
     return true;
   }
@@ -615,6 +960,9 @@
     let t = 150 * SYS[id].ring;
     if (has(s, 'probeauto')) t /= 2;
     if (has(s, 'fastprobe')) t /= 2;
+    if (has(s, 'bold')) t *= 0.7;
+    if (hasMod(s, 'array')) t *= 0.75;
+    if (hasTrait(s, 'swift')) t *= 0.7;
     return t;
   }
   function canProbe(s, id) {
@@ -631,7 +979,12 @@
     s.star.probes--; s.star.flights.push({ sys: id, end: s.played + probeTime(s, id) });
     return true;
   }
-  function siteDur(s, site) { let d = site.dur; if (has(s, 'steady')) d /= 2; if (has(s, 'fastprobe')) d *= 0.75; return d; }
+  function siteDur(s, site) {
+    let d = site.dur; if (has(s, 'steady')) d /= 2; if (has(s, 'fastprobe')) d *= 0.75;
+    if (has(s, 'careful')) d *= 0.75; if (hasMod(s, 'teamkit')) d *= 0.7; if (hasTrait(s, 'swift')) d *= 0.7;
+    return d;
+  }
+  function teamBoost(s) { let b = 1; if (has(s, 'steady')) b *= 1.5; if (has(s, 'minds')) b *= 1.5; if (has(s, 'kits')) b *= 1.25; if (hasMod(s, 'teamkit')) b *= 1.25; return b; }
   function canSend(s, id) {
     const site = SITE[id];
     if (!site) return 'Unknown';
@@ -689,33 +1042,38 @@
   }
 
   // ---------------------------------------------------------------- simulation
+  function powerDraw(s) {
+    let d = (has(s, 'heat') ? 0.75 : 1) * (has(s, 'overclock') ? 1.2 : 1);
+    if (hasMod(s, 'overrig')) d *= 1.1;
+    if (hasTrait(s, 'bighangar')) d *= 1.1;
+    return d;
+  }
   function choirBonus(s, n) { return has(s, 'choir') ? Math.min(0.4, 0.02 * n) : 0; }
   function tick(s, dt) {
     const m = mults(s);
     const cp = caps(s);
-    const draw = (has(s, 'heat') ? 0.75 : 1) * (has(s, 'overclock') ? 1.2 : 1);
+    const draw = powerDraw(s);
     const mor = morale(s);
     const season = SEASONS[s.season];
     const colony = done(s, 'landing');
-    const kin = onPath(s, 'kin') ? 1.25 : 1;
     const src = [];
     for (const b of BUILD) {
       const n = s.b[b.id] || 0;
       if (!n || !(b.prod || b.use) || !unlockedBuild(s, b)) continue;
-      let mm = mul(m, b.tag);
+      let mm = prodMult(s, m, b);
       if (b.season && colony) mm *= season.food;
       src.push({ prod: b.prod || {}, use: b.use || {}, n, m: mm });
     }
     for (const j of JOBS) {
       const n = s.jobs[j.id] || 0;
       if (!n) continue;
-      let mm = mul(m, j.tag);
-      if (j.kind === 'drone') { mm *= kin * (1 + choirBonus(s, n)); src.push({ prod: j.prod, use: Object.assign({ power: DRONE_POWER }, j.use), n, m: mm }); }
+      let mm = prodMult(s, m, j);
+      if (j.kind === 'drone') { mm *= (1 + choirBonus(s, n)); src.push({ prod: j.prod, use: Object.assign({ power: DRONE_POWER }, j.use), n, m: mm }); }
       else { mm *= mor; if (j.season) mm *= season.food; src.push({ prod: j.prod, use: Object.assign({}, j.use), n, m: mm }); }
     }
     for (const p of PROJ) if (s.proj[p.id] && p.bonus && p.bonus.prod) src.push({ prod: p.bonus.prod, use: {}, n: 1, m: 1 });
     // colonists eat; winter heating draws power
-    if (s.pop > 0) src.push({ prod: {}, use: { food: POP_FOOD }, n: s.pop, m: 1, eat: true });
+    if (s.pop > 0) src.push({ prod: {}, use: { food: POP_FOOD * (hasLaw(s, 'rationing') ? 0.75 : 1) * (hasLaw(s, 'feasts') ? 1.3 : 1) }, n: s.pop, m: 1, eat: true });
     if (colony && season.heat) src.push({ prod: {}, use: { power: season.heat }, n: s.pop, m: 1, heat: true });
 
     let pp = 0, pu = 0;
@@ -751,6 +1109,7 @@
     const rates = {};
     for (const r of RES) {
       rates[r] = delta[r] / dt;
+      if (delta[r] > 0) s.stats.made[r] = (s.stats.made[r] || 0) + delta[r];
       s.r[r] = Math.min(cp.res[r], Math.max(0, s.r[r] + delta[r]));
     }
 
@@ -760,11 +1119,13 @@
       if (has(s, 'firmware')) speed /= 2;
       if (s.legacy.perks.oldfirm) speed /= 2;
       if (onPath(s, 'kin')) speed /= 2;
+      if (hasMod(s, 'dronefab')) speed /= 3;
       s.boot += dt / speed;
       while (s.boot >= 1 && s.drones < cp.drone) { s.drones++; s.boot -= 1; }
     } else if (s.drones >= cp.drone) s.boot = 0;
 
     s.played += dt;
+    if (s.buffs && s.buffs.length && s.buffs[0].until <= s.played) s.buffs = s.buffs.filter((x) => x.until > s.played);
     const events = [];
 
     // probes and away teams
@@ -772,6 +1133,7 @@
       for (const f of s.star.flights.filter((f) => f.end <= s.played)) {
         s.star.known[f.sys] = 1;
         const bonus = 40 * SYS[f.sys].ring * mul(m, 'sensor');
+        s.stats.probes = (s.stats.probes || 0) + 1;
         s.r.survey = Math.min(cp.res.survey, s.r.survey + bonus);
         addLog(s, 'Probe report: ' + sysName(s, f.sys) + ', ' + SYS[f.sys].kind.toLowerCase() + '.');
         events.push({ kind: 'probe', sys: f.sys });
@@ -782,7 +1144,7 @@
       for (const ms of s.star.missions.filter((x) => x.end <= s.played)) {
         const site = SITE[ms.site];
         s.away = Math.max(0, s.away - ms.drones);
-        const boost = has(s, 'steady') ? 1.5 : 1;
+        const boost = teamBoost(s); s.stats.teams = (s.stats.teams || 0) + 1;
         const got = {};
         for (const r in site.reward) { const v = Math.floor(site.reward[r] * boost); got[r] = v; s.r[r] = Math.min(cp.res[r], s.r[r] + v); }
         if (site.once) s.sites[ms.site] = s.played || 1;
@@ -830,7 +1192,10 @@
     nextDeck, act, projState, reqText, done, has, onPath, foldRange, sysName, sysOpen,
     tap, tapValue, build, research, complete, choosePath, nameWorld, assign, idle, idlePop,
     foldCost, canFold, fold, claimCost, claim, makeProbe, probeTime, canProbe, launchProbe, canSend, sendTeam, siteDur, visibleSites,
-    legacyEarned, canLaunch, launch, buyPerk, tick, catchUp, resVisible, unlockedBuild, unlockedJob, unlockedTech, addLog
+    legacyEarned, canLaunch, launch, buyPerk, tick, catchUp, resVisible, unlockedBuild, unlockedJob, unlockedTech, addLog,
+    BRANCHES, EXCL, MODULES, MOD, LAWS, LAW, LAW_COOLDOWN, TRAITS, TRAIT, EVENTS, EVT, DEEDS,
+    prodMult, powerDraw, nextBoost, needsMet, exclTaken, switchCost, slots, hasMod, modCost, install, uninstall, hasLaw, setLaw, hasTrait,
+    offerTraits, chooseTrait, maybeEvent, eventCost, eventGain, answerEvent, checkDeeds, deedCount, refineLevels, teamBoost, techCount
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LQ = api;
 })(this);
