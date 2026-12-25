@@ -4,6 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  let resBr = 'all', seenTech = null;
   let s = null, view = 'ship', tab = 'goals', last = Date.now(), info = null, sig = '', picSig = '', lastSave = 0, seenDrones = 0, autoView = true;
 
   // ---------------------------------------------------------------- numbers
@@ -37,6 +38,9 @@
     for (const r of LQ.RES) if (typeof o.r[r] !== 'number' || !isFinite(o.r[r])) o.r[r] = 0;
     for (const k in base.star) if (!(k in o.star)) o.star[k] = base.star[k];
     for (const k in base.legacy) if (!(k in o.legacy)) o.legacy[k] = base.legacy[k];
+    for (const k in base.stats) if (!(k in o.stats)) o.stats[k] = base.stats[k];
+    for (const k in o.tech) if (!LQ.T[k]) delete o.tech[k];
+    o.mods = (o.mods || []).filter((id) => LQ.MOD[id]);
     return o;
   }
   function readLocal() { try { return fresh(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return null; } }
@@ -280,12 +284,32 @@
     return item({ title: esc(projTitle(p)), sub: costHTML(c) + (p.unlocks ? `<br>${esc(p.unlocks)}` : ''), btn: btn('complete', p.id, 'Complete', c, { pri: true }) });
   }
 
+  const gainText = (g) => Object.entries(g).map(([r, v]) => '+' + fmt(v) + ' ' + rn(r)).join(', ');
+  function traitCard() {
+    if (!s.traitOffer) return '';
+    return item({ cls: 'feat hotb', title: 'What shape is this ark in?', tag: 'Choose one',
+      wide: '<p class="wide">Every derelict is different. Pick the condition this ship starts in. It lasts the whole run.</p><div class="opts">'
+        + s.traitOffer.map((id) => { const t = LQ.TRAIT[id]; return `<div class="opt"><b>${esc(t.name)}</b><span>${esc(t.text)}</span>${btn('trait', id, 'Choose')}</div>`; }).join('') + '</div>' });
+  }
+  function eventCard() {
+    if (!s.event) return '';
+    const e = LQ.EVT[s.event.id]; if (!e) return '';
+    return item({ cls: 'feat hotb', title: esc(e.title), tag: 'Signal', attr: 'data-row="event"',
+      wide: `<p class="wide">${esc(e.text)} <span class="mini">Fades in <span data-end="${s.event.until}"></span>.</span></p><div class="opts">`
+        + e.opts.map((o, i) => { const c = LQ.eventCost(s, o), g = LQ.eventGain(s, o);
+          return `<div class="opt"><b>${esc(o.label)}</b><span>${esc(o.text)}${Object.keys(g).length ? ' (' + gainText(g) + ')' : ''}</span>${Object.keys(c).length ? costHTML(c) : ''}<button class="act" data-do="event" data-n="${i}" ${Object.keys(c).length ? `data-cost='${costAttr(c)}'` : ''}>${esc(o.label)}</button></div>`; }).join('') + '</div>' });
+  }
+  function buffLine() {
+    const b = (s.buffs || []).filter((x) => x.until > s.played);
+    return b.length ? `<p class="buffs">${b.map((x) => `<span>${esc(x.name)} <span data-end="${x.until}"></span></span>`).join('')}</p>` : '';
+  }
   function panelGoals() {
     const a = LQ.act(s);
     const actNames = ['', 'Restore the ship', 'Cross the Drift', 'Build ' + esc(s.worldName || 'the colony')];
-    const inAct = LQ.PROJ.filter((p) => p.act === a);
-    const nDone = inAct.filter((p) => s.proj[p.id]).length;
-    let h = `<div class="acthead"><h2>${actNames[a]}</h2><div class="meter"><i style="width:${(nDone / inAct.length) * 100}%"></i></div><span>${nDone} of ${inAct.length}${s.legacy.runs ? ` · run ${s.legacy.runs + 1}` : ''}</span></div>`;
+    const all = LQ.PROJ.filter((p) => !p.auto);
+    const nDone = all.filter((p) => s.proj[p.id]).length;
+    let h = `<div class="acthead"><h2>${actNames[a]}</h2><div class="meter"><i style="width:${(nDone / all.length) * 100}%"></i></div><span>Journey ${Math.floor((nDone / all.length) * 100)}%${s.legacy.runs ? ` · run ${s.legacy.runs + 1}` : ''}</span></div>`;
+    h += traitCard() + eventCard() + buffLine();
     if (!s.proj.bay) h += '<p class="hint">Tap Salvage to gather scrap. Ten scrap wakes the maintenance bay, which lets you build machines that salvage for you.</p>';
     if (s.proj.archive && !s.path) h += pathItems(false);
     else if (s.path && s.legacy.perks.twin && !s.path2) h += pathItems(true);
@@ -314,11 +338,27 @@
       + opts.map(([k, p]) => item({ cls: 'feat', title: esc(p.name), tag: esc(p.who), sub: esc(p.style) + '<br>' + esc(p.perks), btn: btn('path', k, 'Choose', null, { pri: true, extra: `data-second="${second ? 1 : ''}"` }) })).join('') + '</div>';
   }
 
+  const modOpen = (m) => !m.req || m.req(s) === true;
+  function moduleSection() {
+    const sl = LQ.slots(s), mods = s.mods || [];
+    const avail = LQ.MODULES.filter((m) => modOpen(m) && !mods.includes(m.id));
+    if (!sl && !avail.length && !mods.length) return '';
+    let h = sec('Hull modules', `${mods.length} of ${sl} slots`);
+    if (!sl) h += '<p class="hint">Restoring the foundry opens your first module slot. More slots come from other decks and research.</p>';
+    if (mods.length) h += '<div class="mods">' + mods.map((id) => { const m = LQ.MOD[id];
+      return `<div><b>${esc(m.name)}</b><span>${esc(m.text)}</span><button data-do="uninstall" data-id="${id}" aria-label="Remove ${esc(m.name)}">×</button></div>`; }).join('') + '</div>';
+    const full = mods.length >= sl;
+    const rows = avail.map((m) => { const c = LQ.modCost(s, m);
+      return item({ title: esc(m.name), sub: `<span class="fx">${esc(m.text)}</span><br>${costHTML(c)}`, btn: full ? reasonBtn(sl ? 'Slots full' : 'No slot yet') : btn('install', m.id, 'Install', c) }); }).join('');
+    if (avail.length) h += full ? `<details class="more"><summary>${avail.length} other modules${sl ? ' to swap in' : ''}</summary><div class="list">${rows}</div></details>` : '<div class="list">' + rows + '</div>';
+    if (s.modSwaps) h += '<p class="mini">Each install costs more than the last, so choose a loadout that suits how you play.</p>';
+    return h;
+  }
   function panelBuild() {
     const groups = [['ship', 'Ship'], ['out', 'Outposts and modules'], ['colony', 'Colony']];
     const first = { ship: 'ship', stars: 'out', colony: 'colony' }[view];
     groups.sort((x, y) => (x[0] === first ? -1 : y[0] === first ? 1 : 0));
-    let h = '';
+    let h = moduleSection();
     for (const [g, title] of groups) {
       const list = LQ.BUILD.filter((b) => b.group === g && LQ.unlockedBuild(s, b));
       if (!list.length) continue;
@@ -326,7 +366,7 @@
         const c = LQ.buildCost(s, b);
         const maxed = b.max && (s.b[b.id] || 0) >= b.max;
         return item({ title: esc(b.name), count: s.b[b.id] || 0, attr: `title="${esc(b.text)}"`,
-          sub: `<span class="fx">${effectLine(b)}</span><br>${maxed ? 'Built as many as can help' : costHTML(c)}`,
+          sub: `<span class="fx">${effectLine(b)}${b.prod && LQ.nextBoost(s, b) ? ` · <span class="boost">×1.25 output at ${LQ.nextBoost(s, b)}</span>` : ''}</span><br>${maxed ? 'Built as many as can help' : costHTML(c)}`,
           btn: maxed ? '' : btn('build', b.id, 'Build', c) });
       }).join('') + '</div>';
     }
@@ -351,25 +391,61 @@
       h += jobItems('pop', [-10, -1, 1, 10]);
       h += '<p class="mini">Each colonist eats 0.08 food/s. Morale changes how hard everyone works, and winter cuts what fields and farmers grow.</p>';
     }
+    if (LQ.has(s, 'laws')) {
+      const cool = s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN;
+      h += sec('Laws', cool ? `next change in <span data-end="${s.lawT + LQ.LAW_COOLDOWN}"></span>` : 'one per area') + '<div class="list">' + LQ.LAWS.map((c) => {
+        const cur = (s.laws || {})[c.cat];
+        return item({ title: esc(c.cat), tag: cur ? esc(LQ.LAW[cur].name) : 'No law', wide: '<div class="opts">' + c.opts.map((o) =>
+          `<div class="opt ${cur === o.id ? 'on' : ''}"><b>${esc(o.name)}</b><span>${esc(o.text)}</span><button class="act" data-do="law" data-cat="${c.cat}" data-id="${cur === o.id ? '' : o.id}" ${cool ? 'disabled data-blocked="1"' : ''}>${cur === o.id ? 'Repeal' : 'Pass'}</button></div>`).join('') + '</div>' });
+      }).join('') + '</div>';
+    }
     return h;
   }
 
   function panelResearch() {
-    const open = LQ.TECH.filter((t) => LQ.unlockedTech(s, t) && !s.tech[t.id]);
-    let h = '';
-    if (open.length) {
-      for (const a of [3, 2, 1]) {
-        const list = open.filter((t) => t.act === a);
-        if (!list.length) continue;
-        h += sec(['', 'Ship', 'Stars', 'Colony'][a]) + '<div class="list">' + list.map((t) => {
-          const c = LQ.techCost(s, t);
-          return item({ cls: t.key ? 'keyb' : '', title: esc(t.name), tag: t.path ? esc(LQ.PATHS[t.path].name) + ' path' : t.key ? 'Key' : '',
-            sub: `<span class="fx">${esc(t.text)}</span><br>${costHTML(c)}`, btn: btn('research', t.id, 'Research', c) });
-        }).join('') + '</div>';
-      }
-    } else h = '<p class="empty">Nothing to research right now. Restore more of the ship to find new ideas.</p>';
-    const doneT = LQ.TECH.filter((t) => s.tech[t.id]);
-    if (doneT.length) h += `<p class="mini">Known: ${doneT.map((t) => esc(t.name)).join(', ')}.</p>`;
+    const T = LQ.TECH;
+    if (!seenTech) seenTech = new Set(T.filter((t) => LQ.unlockedTech(s, t)).map((t) => t.id));
+    const isNew = (t) => !seenTech.has(t.id);
+    const known = T.filter((t) => s.tech[t.id] && !t.repeat).length, total = T.filter((t) => !t.repeat).length;
+    const brs = Object.keys(LQ.BRANCHES).filter((b) => T.some((t) => t.br === b && (LQ.unlockedTech(s, t) || s.tech[t.id])));
+    if (resBr !== 'all' && !brs.includes(resBr)) resBr = 'all';
+    const inBr = (t) => resBr === 'all' || t.br === resBr;
+    let h = `<div class="crewhead"><span><b>${known}</b> of ${total} ideas known</span><span class="idle">${LQ.refineLevels(s) ? 'refined ' + LQ.refineLevels(s) + ' times' : ''}</span></div>`;
+    h += '<div class="chips">' + ['all'].concat(brs).map((b) => `<button data-do="br" data-id="${b}" aria-pressed="${resBr === b}">${b === 'all' ? 'All' : esc(LQ.BRANCHES[b])}</button>`).join('') + '</div>';
+    // either-or doctrines
+    const groups = Object.keys(LQ.EXCL).filter((g) => T.some((t) => t.excl === g && inBr(t) && (LQ.unlockedTech(s, t) || s.tech[t.id])));
+    const undecided = groups.filter((g) => !T.some((t) => t.excl === g && s.tech[t.id]));
+    const decided = groups.filter((g) => !undecided.includes(g));
+    if (undecided.length) h += sec('Choose a direction') + '<div class="list">' + undecided.map((g) => item({ cls: 'feat', title: esc(LQ.EXCL[g]), tag: 'Choose one',
+      wide: '<div class="opts">' + T.filter((t) => t.excl === g).map((t) => { const c = LQ.techCost(s, t); const ok = LQ.unlockedTech(s, t);
+        return `<div class="opt"><b>${esc(t.name)}${isNew(t) ? ' <i class="new">New</i>' : ''}</b><span>${esc(t.text)}</span>${costHTML(c)}${ok ? btn('research', t.id, 'Choose', c) : reasonBtn('Not yet')}</div>`; }).join('') + '</div>' })).join('') + '</div>';
+    if (decided.length) h += sec('Directions taken', 'switching costs double') + '<div class="list">' + decided.map((g) => {
+      const opts = T.filter((t) => t.excl === g), taken = opts.find((t) => s.tech[t.id]), alt = opts.find((t) => t !== taken);
+      const c = LQ.switchCost(s, alt), ok = LQ.unlockedTech(s, alt);
+      return item({ title: esc(taken.name), tag: esc(LQ.EXCL[g]), sub: `<span class="fx">${esc(taken.text)}</span><br>Or switch to ${esc(alt.name)}: ${esc(alt.text)} ${Object.keys(c).length ? costHTML(c) : ''}`,
+        btn: ok ? btn('research', alt.id, 'Switch', c) : '' });
+    }).join('') + '</div>';
+    // repeatables
+    const rep = T.filter((t) => t.repeat && inBr(t) && LQ.unlockedTech(s, t));
+    if (rep.length) h += sec('Refinement', 'all production +4% a level') + '<div class="list">' + rep.map((t) => { const c = LQ.techCost(s, t);
+      return item({ title: esc(t.name), count: 'Lv ' + (s.tech[t.id] || 0), sub: `<span class="fx">${esc(t.text)}</span><br>${costHTML(c)}`, btn: btn('research', t.id, 'Refine', c) }); }).join('') + '</div>';
+    // open ideas by branch
+    const open = T.filter((t) => !t.excl && !t.repeat && inBr(t) && LQ.unlockedTech(s, t) && !s.tech[t.id]);
+    const byBr = {}; for (const t of open) (byBr[t.br || 'ind'] = byBr[t.br || 'ind'] || []).push(t);
+    for (const b of Object.keys(LQ.BRANCHES)) {
+      const list = byBr[b]; if (!list) continue;
+      list.sort((x, y) => Object.values(LQ.techCost(s, x))[0] - Object.values(LQ.techCost(s, y))[0]);
+      h += sec(esc(LQ.BRANCHES[b])) + '<div class="list">' + list.map((t) => { const c = LQ.techCost(s, t);
+        return item({ cls: t.key ? 'keyb' : '', title: esc(t.name), tag: isNew(t) ? '<i class="new">New</i>' : t.path ? esc(LQ.PATHS[t.path].name) + ' path' : t.key ? 'Key' : '',
+          sub: `<span class="fx">${esc(t.text)}</span><br>${costHTML(c)}`, btn: btn('research', t.id, 'Research', c) }); }).join('') + '</div>';
+    }
+    if (!open.length && !rep.length && !groups.length) h += '<p class="empty">Nothing to research here right now.</p>';
+    // coming up: gate met, but other ideas needed first
+    const soon = T.filter((t) => inBr(t) && !s.tech[t.id] && !LQ.needsMet(s, t) && (!t.req || t.req(s) === true) && (t.needs || []).some((n) => s.tech[n] || LQ.unlockedTech(s, LQ.T[n])));
+    if (soon.length) h += sec('Coming up') + '<div class="waiting">' + soon.slice(0, 10).map((t) => `<div><b>${esc(t.name)}</b><span>after ${t.needs.filter((n) => !s.tech[n]).map((n) => esc(LQ.T[n].name)).join(' and ')}</span></div>`).join('') + '</div>';
+    const doneT = T.filter((t) => s.tech[t.id] && !t.repeat && inBr(t));
+    if (doneT.length) h += `<details class="more"><summary>Known ideas (${doneT.length})</summary><p class="mini">${doneT.map((t) => esc(t.name)).join(', ')}.</p></details>`;
+    for (const t of T) if (LQ.unlockedTech(s, t)) seenTech.add(t.id);
     return h;
   }
 
@@ -420,6 +496,10 @@
     const found = Object.keys(s.codex).filter((k) => LQ.LOGS[k]);
     h += sec('Story logs', `${found.length} of ${Object.keys(LQ.LOGS).length} found`);
     h += found.length ? '<div class="codex">' + found.map((k) => { const l = LQ.LOGS[k]; return `<details><summary>${esc(l.title)}</summary>${logHTML(l)}</details>`; }).join('') + '</div>' : '<p class="empty">None yet. They turn up as you restore the ship.</p>';
+    const nd = LQ.deedCount(s);
+    h += sec('Milestones', `${nd} of ${LQ.DEEDS.length} · all production +${nd}%`) + '<p class="hint">Milestones last forever, across every run. Each adds 1% to everything.</p><div class="deeds">'
+      + LQ.DEEDS.map((d) => { const got = s.legacy.deeds && s.legacy.deeds[d.id]; const v = Math.min(d.goal, d.at(s));
+        return `<div class="${got ? 'got' : ''}" title="${esc(d.text)}"><b>${esc(d.name)}</b><span>${got ? 'Done' : esc(d.text)}</span>${got ? '' : `<i style="width:${(v / d.goal) * 100}%"></i>`}</div>`; }).join('') + '</div>';
     const lg = s.legacy;
     h += sec('Legacy', `${lg.points} to spend`) + `<p class="hint">${lg.runs || 0} seed arks launched · ${(lg.worlds || []).length} worlds founded${(lg.worlds || []).length ? ` (all production +${lg.worlds.length * 5}%)` : ''}. Launch a seed ark once the colony builds the ark foundry. This run would earn ${LQ.legacyEarned(s)}.</p>`;
     h += '<div class="list">' + LQ.PERKS.map((p) => { const lv = lg.perks[p.id] || 0, max = p.max || 1;
@@ -431,7 +511,7 @@
       <div class="row"><button data-do="copysave">Copy save code</button><button data-do="showload">Load a save code</button></div>
       <div id="loadbox" hidden><textarea id="savecode" rows="3" placeholder="Paste a save code"></textarea><button data-do="loadsave">Load it</button></div>
       <div class="row"><button class="danger" data-do="reset">Start over</button></div>
-      <p class="hint">This run: ${fmtTime(s.played)} played · ${fmt(s.taps)} salvage taps${s.path ? ' · ' + esc(LQ.PATHS[s.path].name) + ' path' : ''}${s.path2 ? ' and ' + esc(LQ.PATHS[s.path2].name) : ''}</p></section>`;
+      <p class="hint">${(s.traits || []).length ? 'Ark condition: ' + s.traits.map((t) => esc(LQ.TRAIT[t].name)).join(', ') + ' · ' : ''}This run: ${fmtTime(s.played)} played · ${fmt(s.taps)} salvage taps${s.path ? ' · ' + esc(LQ.PATHS[s.path].name) + ' path' : ''}${s.path2 ? ' and ' + esc(LQ.PATHS[s.path2].name) : ''}</p></section>`;
     return h;
   }
 
@@ -449,13 +529,13 @@
   let goalId = '';
   function updateGoalBar() {
     const gb = $('goalbar');
-    const special = (s.proj.archive && !s.path) ? 'path' : (s.sites.wreck && !s.wreck) ? 'wreck' : (s.proj.surveyLife && !s.worldName) ? 'name' : LQ.canLaunch(s) ? 'launch' : '';
+    const special = s.traitOffer ? 'trait' : s.event ? 'event' : (s.proj.archive && !s.path) ? 'path' : (s.sites.wreck && !s.wreck) ? 'wreck' : (s.proj.surveyLife && !s.worldName) ? 'name' : LQ.canLaunch(s) ? 'launch' : '';
     const p = special ? null : goalPick();
-    const key = special || (p ? p.id + ':' + (s.wave || 0) + ':' + LQ.projState(s, p) : 'none');
+    const key = (special === 'event' ? 'event:' + s.event.id : special) || (p ? p.id + ':' + (s.wave || 0) + ':' + LQ.projState(s, p) : 'none');
     if (key !== goalId) {
       goalId = key;
       if (special) {
-        const txt = { path: 'Choose your path for this run', wreck: 'Decide what to do with the Lantern\'s wreck', name: 'Name the new world', launch: 'The seed ark is ready to launch' }[special];
+        const txt = { trait: 'Choose what shape this ark is in', event: s.event ? 'Signal: ' + LQ.EVT[s.event.id].title : '', path: 'Choose your path for this run', wreck: 'Decide what to do with the Lantern\'s wreck', name: 'Name the new world', launch: 'The seed ark is ready to launch' }[special];
         gb.innerHTML = `<div class="gtxt"><b>${txt}</b><span>Waiting for you in Goals</span></div><button class="act pri" data-tab="goals">Open</button>`;
       } else if (!p) gb.innerHTML = '<div class="gtxt"><b>Everything is done for now</b><span>Keep the colony growing</span></div>';
       else {
@@ -485,7 +565,8 @@
   function structure() {
     const m = tab === 'missions' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, s.star.probes, s.drones - s.away, JSON.stringify(s.sites)] : [];
     return [tab, view, Object.keys(s.proj).length, JSON.stringify(s.b), Object.keys(s.tech).length, info.caps.drone, s.path, s.path2, s.wreck, s.worldName, s.legacy.points, s.pop > 0, s.wave,
-      tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20].concat(m).join('|');
+      tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
+      (s.buffs || []).filter((x) => x.until > s.played).length, resBr, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
   }
 
   function render() {
@@ -567,7 +648,7 @@
     const idle = LQ.idle(s), ip = LQ.idlePop(s);
     setBadge('crew', idle + ip > 0 ? fmt(idle + ip) : '');
     setBadge('research', LQ.TECH.filter((t) => LQ.unlockedTech(s, t) && !s.tech[t.id] && LQ.canAfford(s, LQ.techCost(s, t))).length || '');
-    const ready = LQ.PROJ.some((p) => LQ.projState(s, p) === 'open' && LQ.canAfford(s, LQ.projCost(s, p))) || (s.proj.archive && !s.path) || (s.sites.wreck && !s.wreck) || (s.proj.surveyLife && !s.worldName);
+    const ready = s.traitOffer || s.event || LQ.PROJ.some((p) => LQ.projState(s, p) === 'open' && LQ.canAfford(s, LQ.projCost(s, p))) || (s.proj.archive && !s.path) || (s.sites.wreck && !s.wreck) || (s.proj.surveyLife && !s.worldName);
     setBadge('goals', ready ? '!' : '');
     setBadge('missions', s.star.missions.length || s.star.flights.length ? s.star.missions.length + s.star.flights.length : '');
     if (view === 'ship') updateSchematic();
@@ -616,6 +697,15 @@
     } else if (d === 'build') { if (LQ.build(s, id)) { sig = ''; pop(btn, '+1'); } }
     else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; toast(LQ.T[id].name + ' learned'); } }
     else if (d === 'job') LQ.assign(s, id, +btn.dataset.n);
+    else if (d === 'br') { resBr = id; sig = ''; $('panel').scrollTop = 0; }
+    else if (d === 'install') { if (LQ.install(s, id)) { sig = ''; toast(LQ.MOD[id].name + ' installed'); } }
+    else if (d === 'uninstall') {
+      const r = await dialog({ title: 'Remove ' + LQ.MOD[id].name + '?', body: '<p>The slot opens up, but the module is scrapped. Installing it again costs the full price, and every install costs more than the last.</p>', buttons: [{ label: 'Keep it', value: false }, { label: 'Remove', value: true, primary: true }] });
+      if (r.value && LQ.uninstall(s, id)) sig = '';
+    }
+    else if (d === 'law') { if (LQ.setLaw(s, btn.dataset.cat, id || null)) { sig = ''; toast(id ? LQ.LAW[id].name + ' passed' : 'Law repealed'); } }
+    else if (d === 'trait') { if (LQ.chooseTrait(s, id)) { sig = ''; save(); toast(LQ.TRAIT[id].name); } }
+    else if (d === 'event') { const r = LQ.answerEvent(s, +btn.dataset.n); if (r) { sig = ''; toast(r.o.text); } }
     else if (d === 'path') {
       const logs = LQ.choosePath(s, id, !!btn.dataset.second);
       if (logs) { sig = ''; await dialog({ title: LQ.PATHS[id].name + ' path', body: `<p>${esc(LQ.PATHS[id].style)} ${esc(LQ.PATHS[id].perks)}</p>${logs.map(logHTML).join('')}` }); }
@@ -674,6 +764,11 @@
     let dt = (now - last) / 1000; last = now;
     if (dt > 5) { const r = LQ.catchUp(s, dt, offlineMax()); info = LQ.tick(s, 0.0001); if (r) { handleEvents(r.events, true); if (dt > 60) awayReport(r); } }
     else if (dt > 0) { info = LQ.tick(s, dt); handleEvents(info.events); }
+    if (dt <= 5) {
+      const ev = LQ.maybeEvent(s);
+      if (ev) { sig = ''; toast('Signal: ' + ev.title); if (navigator.vibrate) navigator.vibrate(30); }
+    }
+    for (const d of LQ.checkDeeds(s)) { sig = ''; toast('Milestone: ' + d.name + ' · all production +1%'); }
     if (s.drones > seenDrones) { if (seenDrones && s.drones <= 6) toast('A drone wakes up in its cradle'); seenDrones = s.drones; }
     render();
     if (now - lastSave > 8000) save();

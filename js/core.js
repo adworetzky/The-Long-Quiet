@@ -134,7 +134,7 @@
     { id: 'turbine', name: 'Wind turbine', group: 'colony', req: (s) => done(s, 'landing'), cost: { alloy: 500, timber: 100 }, k: 1.12, prod: { power: 4 }, tag: 'cell', text: 'The valley is never still.' },
     { id: 'commons', name: 'Commons', group: 'colony', req: (s) => done(s, 'wave1'), cost: { timber: 800, stone: 800 }, k: 1.3, morale: 0.04, max: 10, text: 'A place to sit, talk and play music.' },
     { id: 'works', name: 'Ore works', group: 'colony', req: (s) => done(s, 'ward'), cost: { stone: 3000, timber: 2000 }, k: 1.15, prod: { alloy: 2.5, metal: 0.2 }, use: { stone: 1, power: 4 }, tag: 'smelt', text: 'Real industry on the ground, smelting the valley\'s ore.' },
-    { id: 'library', name: 'Library', group: 'colony', req: (s) => done(s, 'charter'), cost: { stone: 2000, timber: 2000 }, k: 1.15, prod: { knowledge: 0.3 }, cap: { knowledge: 3000 }, tag: 'know', text: 'Every book the ship carried, and new ones.' },
+    { id: 'library', name: 'Library', group: 'colony', req: (s) => done(s, 'wave1'), cost: { stone: 2000, timber: 2000 }, k: 1.15, prod: { knowledge: 0.3 }, cap: { knowledge: 3000 }, tag: 'know', text: 'Every book the ship carried, and new ones.' },
     { id: 'geo', name: 'Geothermal tap', group: 'colony', req: (s) => has(s, 'geothermal'), cost: { stone: 2000, circuits: 200 }, k: 1.15, prod: { power: 20 }, tag: 'cell', text: 'Heat from deep under the valley.' }
   ];
 
@@ -398,7 +398,7 @@
   const MOD = Object.fromEntries(MODULES.map((x) => [x.id, x]));
   function slots(s) {
     let n = 0;
-    for (const id of ['foundry', 'life', 'reactor', 'bridge', 'shield', 'landing']) if (done(s, id)) n++;
+    for (const id of ['foundry', 'reactor', 'bridge', 'landing']) if (done(s, id)) n++;
     for (const id of ['rails', 'hull2', 'docks', 'quillRig']) if (has(s, id)) n++;
     if (hasTrait(s, 'scrapyard')) n++;
     n += s.legacy.perks.hardpoint || 0;
