@@ -4,17 +4,40 @@
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let resBr = 'all', seenTech = null;
+  let resBr = 'all', seenTech = null, buyN = 1;
   let s = null, view = 'ship', tab = 'goals', last = Date.now(), info = null, sig = '', picSig = '', lastSave = 0, seenDrones = 0, autoView = true;
 
   // ---------------------------------------------------------------- numbers
+  // settings live apart from the save, so they survive a reset
+  const SKEY = 'longquiet.settings';
+  const opt = Object.assign({ notation: 'short', sound: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) },
+    (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
+  const saveOpt = () => { try { localStorage.setItem(SKEY, JSON.stringify(opt)); } catch (e) { /* storage off */ } document.documentElement.classList.toggle('calm', !!opt.calm); };
+  const SUF = ['', 'k', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  const trim1 = (x) => (Math.floor(x * 10) / 10).toFixed(1).replace(/\.0$/, '');
   function fmt(n) {
     if (!isFinite(n)) return '0';
     const a = Math.abs(n), sign = n < 0 ? '−' : '';
-    if (a < 10) return sign + (Math.floor(a * 10) / 10).toFixed(1).replace(/\.0$/, '');
+    if (a < 10) return sign + trim1(a);
     if (a < 1000) return sign + Math.floor(a);
-    if (a < 1e6) return sign + (Math.floor(a / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'k';
-    return sign + (Math.floor(a / 1e5) / 10).toFixed(1).replace(/\.0$/, '') + 'M';
+    const e = Math.floor(Math.log10(a));
+    if (opt.notation === 'sci' && a >= 1e6) return sign + trim1(a / Math.pow(10, e)) + 'e' + e;
+    const k = Math.floor(e / 3);
+    if (k >= SUF.length) return sign + trim1(a / Math.pow(10, e)) + 'e' + e;
+    return sign + trim1(a / Math.pow(1000, k)) + SUF[k];
+  }
+  // quiet little tones, off unless switched on
+  let actx = null;
+  const TONES = { build: [520, 0.05], research: [660, 0.12], complete: [440, 0.3], signal: [880, 0.15], milestone: [740, 0.25], tap: [300, 0.03] };
+  function sfx(kind) {
+    if (!opt.sound || !TONES[kind]) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const [f, d] = TONES[kind], t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(f, t); if (kind === 'complete' || kind === 'milestone') o.frequency.linearRampToValueAtTime(f * 1.5, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + 0.08);
+    } catch (e) { /* no audio */ }
   }
   function fmtRate(n) {
     if (Math.abs(n) < 0.005) return '';
@@ -74,6 +97,7 @@
     };
   }
   function pop(el, text) {
+    if (opt.calm) return;
     const r = el.getBoundingClientRect();
     const f = document.createElement('span'); f.className = 'popnum'; f.textContent = text;
     f.style.left = (r.left + r.width / 2) + 'px'; f.style.top = r.top + 'px';
@@ -359,15 +383,16 @@
     const first = { ship: 'ship', stars: 'out', colony: 'colony' }[view];
     groups.sort((x, y) => (x[0] === first ? -1 : y[0] === first ? 1 : 0));
     let h = moduleSection();
+    if (LQ.BUILD.some((b) => LQ.unlockedBuild(s, b) && (s.b[b.id] || 0) >= 5)) h += '<div class="chips buy"><span>Build</span>' + [[1, '×1'], [10, '×10'], [0, 'Max']].map(([n, l]) => `<button data-do="buyn" data-n="${n}" aria-pressed="${buyN === n}">${l}</button>`).join('') + '</div>';
     for (const [g, title] of groups) {
       const list = LQ.BUILD.filter((b) => b.group === g && LQ.unlockedBuild(s, b));
       if (!list.length) continue;
       h += sec(title) + '<div class="list">' + list.map((b) => {
-        const c = LQ.buildCost(s, b);
+        const c = buyN > 1 ? LQ.buildCostN(s, b, buyN) : LQ.buildCost(s, b);
         const maxed = b.max && (s.b[b.id] || 0) >= b.max;
         return item({ title: esc(b.name), count: s.b[b.id] || 0, attr: `title="${esc(b.text)}"`,
           sub: `<span class="fx">${effectLine(b)}${b.prod && LQ.nextBoost(s, b) ? ` · <span class="boost">×1.25 output at ${LQ.nextBoost(s, b)}</span>` : ''}</span><br>${maxed ? 'Built as many as can help' : costHTML(c)}`,
-          btn: maxed ? '' : btn('build', b.id, 'Build', c) });
+          btn: maxed ? '' : btn('build', b.id, buyN === 1 ? 'Build' : buyN === 0 ? 'Max' : 'Build 10', buyN === 0 ? LQ.buildCost(s, b) : c) });
       }).join('') + '</div>';
     }
     return h || '<p class="empty">Restore the maintenance bay to start building.</p>';
@@ -506,6 +531,9 @@
       return item({ title: esc(p.name), count: max > 1 ? lv + '/' + max : lv ? 'Owned' : null, sub: esc(p.text), btn: lv < max ? `<button class="act" data-do="perk" data-id="${p.id}" ${lg.points >= p.cost ? '' : 'disabled data-blocked="1"'}>${p.cost} legacy</button>` : '' }); }).join('') + '</div>';
     if ((lg.worlds || []).length) h += `<p class="mini">Worlds: ${lg.worlds.map((w) => `${esc(w.name)} (${fmt(w.pop)} people)`).join(', ')}.</p>`;
     h += sec('Ship log') + '<ol class="log">' + s.log.slice().reverse().slice(0, 40).map((l) => `<li><time>${fmtTime(l.t || 0)}</time><p>${esc(l.text)}</p></li>`).join('') + '</ol>';
+    h += sec('Settings') + `<div class="setrow"><span>Big numbers</span><div class="chips">${[['short', '1.2M'], ['sci', '1.2e6']].map(([k, l]) => `<button data-do="opt" data-id="notation" data-n="${k}" aria-pressed="${opt.notation === k}">${l}</button>`).join('')}</div></div>
+      <div class="setrow"><span>Sound</span><div class="chips">${[['0', 'Off'], ['1', 'On']].map(([k, l]) => `<button data-do="opt" data-id="sound" data-n="${k}" aria-pressed="${!!opt.sound === (k === '1')}">${l}</button>`).join('')}</div></div>
+      <div class="setrow"><span>Motion</span><div class="chips">${[['0', 'Full'], ['1', 'Reduced']].map(([k, l]) => `<button data-do="opt" data-id="calm" data-n="${k}" aria-pressed="${!!opt.calm === (k === '1')}">${l}</button>`).join('')}</div></div>`;
     h += `<section class="settings">${sec('Save')}
       <p class="hint">The game saves itself every few seconds in this browser. Copy the save code as a backup, or to move to another device.</p>
       <div class="row"><button data-do="copysave">Copy save code</button><button data-do="showload">Load a save code</button></div>
@@ -566,7 +594,7 @@
     const m = tab === 'missions' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, s.star.probes, s.drones - s.away, JSON.stringify(s.sites)] : [];
     return [tab, view, Object.keys(s.proj).length, JSON.stringify(s.b), Object.keys(s.tech).length, info.caps.drone, s.path, s.path2, s.wreck, s.worldName, s.legacy.points, s.pop > 0, s.wave,
       tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
-      (s.buffs || []).filter((x) => x.until > s.played).length, resBr, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
+      (s.buffs || []).filter((x) => x.until > s.played).length, resBr, buyN, opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
   }
 
   function render() {
@@ -685,7 +713,7 @@
     if (d === 'complete') {
       const r = LQ.complete(s, id);
       if (r) {
-        flash(id); save(); sig = ''; picSig = ''; info = LQ.tick(s, 0.0001);
+        flash(id); sfx('complete'); save(); sig = ''; picSig = ''; info = LQ.tick(s, 0.0001);
         if (id === 'drive') autoView = true;
         if (id === 'landing') { autoView = true; }
         followAct();
@@ -694,8 +722,13 @@
         await dialog({ title: (LQ.P[id] && LQ.P[id].deck ? r.name + ' restored' : r.name), body });
         if (r.nameWorld) await askName();
       }
-    } else if (d === 'build') { if (LQ.build(s, id)) { sig = ''; pop(btn, '+1'); } }
-    else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; toast(LQ.T[id].name + ' learned'); } }
+    } else if (d === 'build') {
+      const k = buyN === 1 ? (LQ.build(s, id) ? 1 : 0) : LQ.buildMany(s, id, buyN === 0 ? LQ.maxAfford(s, LQ.B[id]) : buyN);
+      if (k) { sig = ''; pop(btn, '+' + k); sfx('build'); }
+    }
+    else if (d === 'opt') { opt[id] = id === 'notation' ? btn.dataset.n : btn.dataset.n === '1'; saveOpt(); sig = ''; if (id === 'sound' && opt.sound) sfx('research'); }
+    else if (d === 'buyn') { buyN = +btn.dataset.n; sig = ''; }
+    else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; sfx('research'); toast(LQ.T[id].name + ' learned'); } }
     else if (d === 'job') LQ.assign(s, id, +btn.dataset.n);
     else if (d === 'br') { resBr = id; sig = ''; $('panel').scrollTop = 0; }
     else if (d === 'install') { if (LQ.install(s, id)) { sig = ''; toast(LQ.MOD[id].name + ' installed'); } }
@@ -766,10 +799,10 @@
     else if (dt > 0) { info = LQ.tick(s, dt); handleEvents(info.events); }
     if (dt <= 5) {
       const ev = LQ.maybeEvent(s);
-      if (ev) { sig = ''; toast('Signal: ' + ev.title); if (navigator.vibrate) navigator.vibrate(30); }
+      if (ev) { sig = ''; toast('Signal: ' + ev.title); sfx('signal'); if (!opt.calm && navigator.vibrate) try { navigator.vibrate(30); } catch (e) { /* not allowed */ } }
     }
     if (dt <= 5) intros();
-    for (const d of LQ.checkDeeds(s)) { sig = ''; toast('Milestone: ' + d.name + ' · all production +1%'); }
+    for (const d of LQ.checkDeeds(s)) { sig = ''; toast('Milestone: ' + d.name + ' · all production +1%'); sfx('milestone'); }
     if (s.drones > seenDrones) { if (seenDrones && s.drones <= 6) toast('A drone wakes up in its cradle'); seenDrones = s.drones; }
     render();
     if (now - lastSave > 8000) save();
@@ -796,7 +829,7 @@
     const hot = fresh(hotData && hotData.r ? hotData : null);
     s = hot && (!local || hot.played >= local.played) ? hot : local || LQ.newGame(Date.now());
     seenDrones = s.drones;
-    buildSchematic(); buildResTiles();
+    saveOpt(); buildSchematic(); buildResTiles();
     info = LQ.tick(s, 0.0001);
     followAct();
     const away = (Date.now() - (s.saved || Date.now())) / 1000;

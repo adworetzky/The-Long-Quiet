@@ -827,6 +827,24 @@
     pay(s, c); s.b[id] = (s.b[id] || 0) + 1;
     return true;
   }
+  // total cost of the next n of one building (n capped by its max)
+  function buildCostN(s, b, n) {
+    const have = s.b[b.id] || 0;
+    if (b.max) n = Math.min(n, b.max - have);
+    const out = {};
+    for (let i = 0; i < n; i++) { const c = buildCost(Object.assign({}, s, { b: Object.assign({}, s.b, { [b.id]: have + i }) }), b); for (const r in c) out[r] = (out[r] || 0) + c[r]; }
+    return out;
+  }
+  function buildMany(s, id, n) { let k = 0; while (k < n && build(s, id)) k++; return k; }
+  function maxAfford(s, b) {
+    const sim = { r: Object.assign({}, s.r) }; let k = 0, have = s.b[b.id] || 0;
+    while (k < 500 && (!b.max || have + k < b.max)) {
+      const c = buildCost(Object.assign({}, s, { b: Object.assign({}, s.b, { [b.id]: have + k }) }), b);
+      if (!Object.keys(c).every((r) => sim.r[r] >= c[r])) break;
+      for (const r in c) sim.r[r] -= c[r]; k++;
+    }
+    return k;
+  }
   function switchCost(s, t) { if (has(s, 'bellNotes')) return {}; const c = techCost(s, t); const o = {}; for (const r in c) o[r] = c[r] * 2; return o; }
   function research(s, id) {
     const t = T[id];
@@ -1190,7 +1208,7 @@
     SLEEPERS, DRONE_POWER, SEASON_LEN, PROBE_COST, WAVE_PROJ,
     newGame, mults, mul, caps, morale, freeHousing, buildCost, techCost, projCost, waveCost, nextWave, canAfford, overCap,
     nextDeck, act, projState, reqText, done, has, onPath, foldRange, sysName, sysOpen,
-    tap, tapValue, build, research, complete, choosePath, nameWorld, assign, idle, idlePop,
+    tap, tapValue, build, buildCostN, buildMany, maxAfford, research, complete, choosePath, nameWorld, assign, idle, idlePop,
     foldCost, canFold, fold, claimCost, claim, makeProbe, probeTime, canProbe, launchProbe, canSend, sendTeam, siteDur, visibleSites,
     legacyEarned, canLaunch, launch, buyPerk, tick, catchUp, resVisible, unlockedBuild, unlockedJob, unlockedTech, addLog,
     BRANCHES, EXCL, MODULES, MOD, LAWS, LAW, LAW_COOLDOWN, TRAITS, TRAIT, EVENTS, EVT, DEEDS,
