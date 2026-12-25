@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let resBr = 'all', seenTech = null, buyN = 1;
+  let resBr = 'all', seenTech = null, buyN = 1, resMode = 'list', selTech = null;
   let s = null, view = 'ship', tab = 'goals', last = Date.now(), info = null, sig = '', picSig = '', lastSave = 0, seenDrones = 0, autoView = true;
 
   // ---------------------------------------------------------------- numbers
@@ -427,6 +427,68 @@
     return h;
   }
 
+  // the research web as a map: time runs left to right, each branch has its own lane
+  let mapLayout = null;
+  function techLayout() {
+    if (mapLayout) return mapLayout;
+    const T = LQ.TECH, dep = {};
+    const d = (t) => dep[t.id] != null ? dep[t.id] : (dep[t.id] = (t.needs || []).length ? 1 + Math.max(...t.needs.map((n) => d(LQ.T[n]))) : 0);
+    T.forEach(d);
+    const colKeys = [...new Set(T.map((t) => t.act * 100 + dep[t.id]))].sort((a, b) => a - b);
+    const col = (t) => colKeys.indexOf(t.act * 100 + dep[t.id]);
+    const brs = Object.keys(LQ.BRANCHES);
+    const W = 112, H = 30, PAD = 8;
+    let y = 20; const pos = {}, lanes = [];
+    for (const b of brs) {
+      const list = T.filter((t) => t.br === b);
+      if (!list.length) continue;
+      const stack = {}; y += 14;
+      for (const t of list) { const c = col(t); const k = stack[c] = (stack[c] || 0); pos[t.id] = { x: PAD + c * W, y: y + k * H }; stack[c]++; }
+      const h = Math.max(...Object.values(stack)) * H;
+      lanes.push({ b, y, h }); y += h + 14;
+    }
+    mapLayout = { pos, lanes, w: PAD * 2 + colKeys.length * W, h: y, eras: [1, 2, 3].map((a) => ({ a, x: PAD + colKeys.findIndex((k) => Math.floor(k / 100) === a) * W })) };
+    return mapLayout;
+  }
+  function techState(t) {
+    if (t.path && !LQ.onPath(s, t.path)) return 'other';
+    if (s.tech[t.id]) return 'known';
+    if (LQ.unlockedTech(s, t)) return LQ.exclTaken(s, t) ? 'alt' : 'open';
+    if ((!t.req || t.req(s) === true) || (t.needs || []).some((n) => s.tech[n])) return 'soon';
+    return 'hidden';
+  }
+  function researchMap() {
+    const L = techLayout();
+    const short = (n) => (n.length > 15 ? n.slice(0, 14) + '…' : n);
+    let g = L.eras.map((e) => `<text class="era" x="${e.x}" y="12">${['', 'The ship', 'The stars', 'The colony'][e.a]}</text>`).join('');
+    g += L.lanes.map((l) => `<rect class="lane" x="0" y="${l.y - 20}" width="${L.w}" height="${l.h + 18}" rx="6"/><text class="lanet" x="10" y="${l.y - 8}">${esc(LQ.BRANCHES[l.b])}</text>`).join('');
+    for (const t of LQ.TECH) for (const n of t.needs || []) {
+      const a = L.pos[n], b = L.pos[t.id];
+      g += `<path class="edge ${s.tech[n] ? 'lit' : ''}" d="M${a.x + 102} ${a.y + 11} C${a.x + 108} ${a.y + 11} ${b.x - 6} ${b.y + 11} ${b.x} ${b.y + 11}"/>`;
+    }
+    for (const t of LQ.TECH) {
+      const p = L.pos[t.id], st = techState(t);
+      if (st === 'other') continue;
+      const label = st === 'hidden' ? '?' : short(t.name) + (t.repeat && s.tech[t.id] ? ' ' + s.tech[t.id] : '');
+      g += `<g class="tn ${st}${selTech === t.id ? ' sel' : ''}${t.excl ? ' ex' : ''}" data-tech="${t.id}" transform="translate(${p.x},${p.y})"><rect width="102" height="22" rx="${t.excl ? 11 : 4}"/><text x="51" y="15">${esc(label)}</text></g>`;
+    }
+    let h = `<div class="mapbox"><svg width="${L.w}" height="${L.h}" viewBox="0 0 ${L.w} ${L.h}" role="img" aria-label="Research map">${g}</svg></div>`;
+    h += '<p class="mini">Bright: known. Outlined: ready to research. Dim: coming up. Round ends: either-or choices. Tap any idea for details.</p>';
+    const t = selTech && LQ.T[selTech];
+    if (t) {
+      const st = techState(t);
+      if (st === 'hidden') h += item({ title: 'An idea you have not found yet', sub: 'Keep restoring the ship and exploring to uncover it.' });
+      else {
+        const other = LQ.exclTaken(s, t);
+        const c = other ? LQ.switchCost(s, t) : LQ.techCost(s, t);
+        const needs = (t.needs || []).filter((n) => !s.tech[n]).map((n) => techState(LQ.T[n]) === 'hidden' ? 'an undiscovered idea' : LQ.T[n].name);
+        h += item({ cls: 'feat', title: esc(t.name), tag: esc(LQ.BRANCHES[t.br]) + (t.excl ? ' · either-or' : ''),
+          sub: `<span class="fx">${esc(t.text)}</span>${needs.length ? '<br>After ' + esc(needs.join(' and ')) : ''}${other ? '<br>Replaces ' + esc(other.name) + ' (switching costs double)' : ''}${st !== 'known' || t.repeat ? '<br>' + costHTML(c) : ''}`,
+          btn: st === 'open' || st === 'alt' || (t.repeat && st === 'known') ? btn('research', t.id, other ? 'Switch' : t.repeat && s.tech[t.id] ? 'Refine' : 'Research', c) : st === 'known' ? reasonBtn('Known') : reasonBtn('Not yet') });
+      }
+    }
+    return h;
+  }
   function panelResearch() {
     const T = LQ.TECH;
     if (!seenTech) seenTech = new Set(T.filter((t) => LQ.unlockedTech(s, t)).map((t) => t.id));
@@ -436,6 +498,8 @@
     if (resBr !== 'all' && !brs.includes(resBr)) resBr = 'all';
     const inBr = (t) => resBr === 'all' || t.br === resBr;
     let h = `<div class="crewhead"><span><b>${known}</b> of ${total} ideas known</span><span class="idle">${LQ.refineLevels(s) ? 'refined ' + LQ.refineLevels(s) + ' times' : ''}</span></div>`;
+    h += '<div class="chips">' + [['list', 'List'], ['map', 'Map']].map(([k, l]) => `<button data-do="resmode" data-id="${k}" aria-pressed="${resMode === k}">${l}</button>`).join('') + '</div>';
+    if (resMode === 'map') { for (const t of T) if (LQ.unlockedTech(s, t)) seenTech.add(t.id); return h + researchMap(); }
     h += '<div class="chips">' + ['all'].concat(brs).map((b) => `<button data-do="br" data-id="${b}" aria-pressed="${resBr === b}">${b === 'all' ? 'All' : esc(LQ.BRANCHES[b])}</button>`).join('') + '</div>';
     // either-or doctrines
     const groups = Object.keys(LQ.EXCL).filter((g) => T.some((t) => t.excl === g && inBr(t) && (LQ.unlockedTech(s, t) || s.tech[t.id])));
@@ -594,7 +658,7 @@
     const m = tab === 'missions' ? [s.star.loc, JSON.stringify(s.star.known), JSON.stringify(s.star.claimed), s.star.flights.length, s.star.missions.length, s.star.probes, s.drones - s.away, JSON.stringify(s.sites)] : [];
     return [tab, view, Object.keys(s.proj).length, JSON.stringify(s.b), Object.keys(s.tech).length, info.caps.drone, s.path, s.path2, s.wreck, s.worldName, s.legacy.points, s.pop > 0, s.wave,
       tab === 'log' ? s.log.length : 0, tab === 'goals' ? LQ.canLaunch(s) + '' + LQ.PROJ.map((p) => LQ.projState(s, p)[0]).join('') + LQ.projState(s, LQ.WAVE_PROJ) + Object.keys(s.sites).length : '', s.drones >= 20, JSON.stringify(s.mods), LQ.slots(s), s.modSwaps, JSON.stringify(s.laws), s.played - (s.lawT || -1e9) < LQ.LAW_COOLDOWN, (s.traitOffer || []).join(), s.event ? s.event.id : '',
-      (s.buffs || []).filter((x) => x.until > s.played).length, resBr, buyN, opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
+      (s.buffs || []).filter((x) => x.until > s.played).length, resBr, buyN, resMode, selTech, tab === 'research' ? Object.keys(s.tech).join() : '', opt.notation, opt.sound, opt.calm, tab === 'log' ? LQ.deedCount(s) : 0, tab === 'research' ? LQ.TECH.filter((t) => LQ.unlockedTech(s, t)).length : 0].concat(m).join('|');
   }
 
   function render() {
@@ -612,7 +676,14 @@
       : view === 'colony' ? [JSON.stringify(s.b), Object.keys(s.proj).length, info.caps.house, s.worldName].join('|') : '';
     if (view !== 'ship' && ps !== picSig) { picSig = ps; (view === 'stars' ? buildStars : buildColony)(); }
     const k = structure();
-    if (k !== sig) { sig = k; $('panel').innerHTML = PANELS[tab](); }
+    if (k !== sig) {
+      sig = k;
+      const mb = $('panel').querySelector('.mapbox'), keep = mb ? [mb.scrollLeft, mb.scrollTop] : null;
+      $('panel').innerHTML = PANELS[tab]();
+      const nb = $('panel').querySelector('.mapbox');
+      if (nb && keep) { nb.scrollLeft = keep[0]; nb.scrollTop = keep[1]; }
+      else if (nb) { const L = techLayout(); const xs = LQ.TECH.filter((t) => techState(t) === 'open').map((t) => L.pos[t.id].x); if (xs.length) nb.scrollLeft = Math.max(0, Math.min(...xs) - 30); }
+    }
     update();
   }
 
@@ -727,6 +798,7 @@
       if (k) { sig = ''; pop(btn, '+' + k); sfx('build'); }
     }
     else if (d === 'opt') { opt[id] = id === 'notation' ? btn.dataset.n : btn.dataset.n === '1'; saveOpt(); sig = ''; if (id === 'sound' && opt.sound) sfx('research'); }
+    else if (d === 'resmode') { resMode = id; sig = ''; }
     else if (d === 'buyn') { buyN = +btn.dataset.n; sig = ''; }
     else if (d === 'research') { if (LQ.research(s, id)) { sig = ''; sfx('research'); toast(LQ.T[id].name + ' learned'); } }
     else if (d === 'job') LQ.assign(s, id, +btn.dataset.n);
@@ -845,6 +917,8 @@
         else if (b.dataset.do) act(b);
         return;
       }
+      const tn = e.target.closest('#panel [data-tech]');
+      if (tn) { selTech = tn.dataset.tech; sig = ''; render(); return; }
       const g = e.target.closest('#pic-ship [data-deck]');
       if (g) { setTab('goals'); const row = document.querySelector(`[data-row="${g.dataset.deck}"]`); if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('ping'); setTimeout(() => row.classList.remove('ping'), 1400); } }
       const sy = e.target.closest('#pic-stars [data-sys]');

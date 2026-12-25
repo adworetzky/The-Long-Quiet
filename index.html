@@ -232,6 +232,15 @@ details.more{margin:6px 0}details.more summary{cursor:pointer;color:var(--muted)
 .chips.buy{align-items:center}.chips.buy span{font:500 13px var(--hd);color:var(--muted);margin-right:2px}
 .setrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0}.setrow>span{color:var(--muted);font-size:14px}.setrow .chips{padding:0}
 html.calm *,html.calm *::before,html.calm *::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
+.mapbox{overflow:auto;max-height:40vh;border:1px solid var(--line);border-radius:10px;background:#0c141b;-webkit-overflow-scrolling:touch}
+.mapbox svg{display:block}.mapbox .era{fill:var(--muted);font:600 11px var(--hd);letter-spacing:.06em;text-transform:uppercase}
+.mapbox .lane{fill:rgba(255,255,255,.015)}.mapbox .lanet{fill:var(--muted);font:600 10px var(--hd);letter-spacing:.05em;text-transform:uppercase}
+.mapbox .edge{fill:none;stroke:var(--line);stroke-width:1.2}.mapbox .edge.lit{stroke:rgba(134,227,242,.45)}
+.tn{cursor:pointer}.tn rect{fill:var(--panel);stroke:var(--dim);stroke-width:1}.tn text{fill:var(--muted);font:500 10.5px var(--tx);text-anchor:middle}
+.tn.known rect{fill:rgba(134,227,242,.18);stroke:var(--cyan)}.tn.known text{fill:var(--cyan)}
+.tn.open rect,.tn.alt rect{fill:var(--panel2);stroke:var(--soft);stroke-dasharray:none}.tn.open text,.tn.alt text{fill:var(--ink)}
+.tn.alt rect{stroke-dasharray:3 2}.tn.soon{opacity:.55}.tn.hidden{opacity:.3}.tn.hidden rect{stroke-dasharray:2 3}
+.tn.sel rect{stroke:var(--hot);stroke-width:2}
 </style>
 </head>
 <body>
